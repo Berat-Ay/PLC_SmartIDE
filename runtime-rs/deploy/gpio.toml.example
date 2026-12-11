@@ -1,0 +1,55 @@
+# Rungline Tinker Board RK3288 Physical GPIO Configuration (/etc/rungline-plc/gpio.toml)
+#
+# CRITICAL: Kernel gpiochip numbering can vary across Armbian / Rockchip kernel releases!
+# Always verify chip paths and line offsets on the live board with `gpioinfo` BEFORE wiring.
+# WARNING: RK3288 GPIO pins are strictly 3.3V (NOT 5V tolerant).
+
+default_chip = "/dev/gpiochip5"
+consumer = "rungline-plc"
+
+# Channel 2 Software E-Stop input (Channel 1 NC contact MUST cut relay JD-VCC in hardware).
+# With nc_active_low = true and external 10 kOhm pull-down to GND:
+# - Closed NC switch connects 3.3V -> line HIGH -> normal (not pressed)
+# - Pressed E-Stop or broken wire drops line LOW -> instant ESTOP latch!
+[estop]
+chip = "/dev/gpiochip5"
+line = 12
+nc_active_low = true
+bias = "pull_down"
+debounce_ms = 10
+
+# Front-panel 3.3V status LEDs (330 Ohm - 1 kOhm series resistor + 10 kOhm pull-down to GND)
+[leds.run]
+chip = "/dev/gpiochip5"
+line = 13
+active_low = false
+safe_value = false
+
+[leds.fault]
+chip = "/dev/gpiochip5"
+line = 14
+active_low = false
+safe_value = false
+
+[leds.plant_link]
+chip = "/dev/gpiochip5"
+line = 15
+active_low = false
+safe_value = false
+
+# Physical Digital Inputs (%I7.0 .. %I7.7, read-only over Modbus Coils 56..63)
+[[inputs]]
+bit = 0
+chip = "/dev/gpiochip5"
+line = 16
+active_low = false
+bias = "pull_down"
+
+# Physical Digital Outputs (%Q7.0 .. %Q7.7, mirrored to Modbus Discrete Inputs 56..63)
+# Example: %Q7.0 drives an active-LOW opto-isolated relay module (external 10 kOhm pull-up to 3.3V mandatory).
+[[outputs]]
+bit = 0
+chip = "/dev/gpiochip5"
+line = 17
+active_low = true
+safe_value = false

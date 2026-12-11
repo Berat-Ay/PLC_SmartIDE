@@ -1,0 +1,9 @@
+# Rungline Tinker Board Soft-PLC Runtime Configuration
+modbus_bind = "0.0.0.0:502"
+api_bind = "0.0.0.0:8080"
+data_dir = "/var/lib/rungline-plc"
+plant_link_timeout_ms = 1000
+cpu_pin = 3
+rt_priority = 80
+telemetry_interval_ms = 100
+gpio_config = "/etc/rungline-plc/gpio.toml"

@@ -5,7 +5,7 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import type { SecretStatus } from '../shared/types/ipc'
 
-const ALLOWED_KEYS = new Set(['geminiApiKey', 'openaiApiKey'])
+const ALLOWED_KEYS = new Set(['geminiApiKey', 'openaiApiKey', 'tinkerPlcApiKey'])
 const RETRYABLE_RENAME_CODES = new Set(['EPERM', 'EBUSY', 'EACCES'])
 
 function storePath(): string {
@@ -55,12 +55,17 @@ export async function getSecret(key: string): Promise<string | null> {
 export async function getSecretStatus(): Promise<SecretStatus> {
   const encryptionAvailable = safeStorage.isEncryptionAvailable()
   if (!encryptionAvailable) {
-    return { geminiApiKey: false, openaiApiKey: false, encryptionAvailable: false }
+    return { geminiApiKey: false, openaiApiKey: false, tinkerPlcApiKey: false, encryptionAvailable: false }
   }
-  const [gemini, openai] = await Promise.all([getSecret('geminiApiKey'), getSecret('openaiApiKey')])
+  const [gemini, openai, tinkerPlc] = await Promise.all([
+    getSecret('geminiApiKey'),
+    getSecret('openaiApiKey'),
+    getSecret('tinkerPlcApiKey')
+  ])
   return {
     geminiApiKey: Boolean(gemini),
     openaiApiKey: Boolean(openai),
+    tinkerPlcApiKey: Boolean(tinkerPlc),
     encryptionAvailable: true
   }
 }

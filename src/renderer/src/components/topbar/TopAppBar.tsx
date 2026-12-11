@@ -21,7 +21,8 @@ import {
   Hammer,
   X,
   Zap,
-  FileText
+  FileText,
+  Server
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useProjectStore } from '../../stores/useProjectStore'
@@ -405,6 +406,24 @@ export const TopAppBar: React.FC = () => {
                     <span>Online Monitoring</span>
                   </span>
                   <span className="text-[10px] text-industrial-500 font-mono">Ctrl+M</span>
+                </button>
+                <div className="my-1 border-t border-[#27272a]" />
+                <button
+                  data-testid="menu-target-plc"
+                  onClick={() => {
+                    setActiveMenu(null)
+                    useUIStore.getState().openTab({
+                      id: 'tab_target_plc',
+                      title: 'Target PLC (Tinker Board)',
+                      type: 'targetPlc'
+                    })
+                  }}
+                  className="w-full px-3 py-1.5 text-left text-cyan-200 hover:text-white hover:bg-[#00a3a6]/20 flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2">
+                    <Server className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Target PLC (Tinker Board)...</span>
+                  </span>
                 </button>
               </div>
             )}

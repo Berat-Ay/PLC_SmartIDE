@@ -16,11 +16,40 @@ import { cancelAiHttpRequest, cancelAllAiHttpRequests, sendAiHttpRequest, setAiH
 import { ProjectWatcher } from './watcher'
 import { installSimSandboxProtocol, registerSimSandboxScheme } from './simSandboxProtocol'
 import { AiHttpRequest, CreateProjectRequest, ProjectLoadPayload } from '../shared/types/ipc'
+import { PlcTargetClient } from './plcTargetClient'
+import {
+  TargetConnectionConfig,
+  TargetControlAction,
+  TargetTelemetrySnapshot,
+  TargetTelemetryStateEvent
+} from '../shared/types/targetPlc'
 
 registerSimSandboxScheme()
 
 let mainWindow: BrowserWindow | null = null
 const projectWatcher = new ProjectWatcher()
+const plcTargetClient = new PlcTargetClient()
+
+async function resolveTargetConfig(cfg: TargetConnectionConfig): Promise<TargetConnectionConfig> {
+  if (cfg.apiKey && cfg.apiKey.trim()) {
+    return cfg
+  }
+  try {
+    const saved = await getSecret('tinkerPlcApiKey')
+    if (saved) {
+      return { ...cfg, apiKey: saved }
+    }
+  } catch {
+    // safeStorage unavailable in headless/CI environments
+  }
+  return cfg
+}
+
+function sendToMainWindow(channel: string, payload: TargetTelemetrySnapshot | TargetTelemetryStateEvent): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload)
+  }
+}
 
 function assertSender(event: IpcMainInvokeEvent): void {
   if (!mainWindow || mainWindow.isDestroyed() || event.senderFrame !== mainWindow.webContents.mainFrame) {
@@ -124,6 +153,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   cancelAllAiHttpRequests()
+  plcTargetClient.disconnectTelemetry()
   void projectWatcher.stopWatching()
   if (process.platform !== 'darwin') {
     app.quit()
@@ -269,6 +299,41 @@ ipcMain.handle('secrets:set', async (event, rawKey: string, rawValue: string) =>
   const key = assertNonEmptyString(rawKey, 'key')
   const value = assertString(rawValue, 'value')
   return setSecret(key, value)
+})
+
+ipcMain.handle('plcTarget:status', async (event, rawCfg: TargetConnectionConfig) => {
+  assertSender(event)
+  const cfg = assertObject<TargetConnectionConfig>(rawCfg, 'cfg')
+  return plcTargetClient.getStatus(await resolveTargetConfig(cfg))
+})
+
+ipcMain.handle('plcTarget:deploy', async (event, rawCfg: TargetConnectionConfig, rbcBytes: Uint8Array) => {
+  assertSender(event)
+  const cfg = assertObject<TargetConnectionConfig>(rawCfg, 'cfg')
+  return plcTargetClient.deploy(await resolveTargetConfig(cfg), rbcBytes)
+})
+
+ipcMain.handle('plcTarget:control', async (event, rawCfg: TargetConnectionConfig, rawAction: TargetControlAction) => {
+  assertSender(event)
+  const cfg = assertObject<TargetConnectionConfig>(rawCfg, 'cfg')
+  const action = assertNonEmptyString(rawAction, 'action') as TargetControlAction
+  return plcTargetClient.control(await resolveTargetConfig(cfg), action)
+})
+
+ipcMain.handle('plcTarget:connectTelemetry', async (event, rawCfg: TargetConnectionConfig) => {
+  assertSender(event)
+  const cfg = assertObject<TargetConnectionConfig>(rawCfg, 'cfg')
+  return plcTargetClient.connectTelemetry(await resolveTargetConfig(cfg), {
+    onTelemetry: (snap) => sendToMainWindow('plcTarget:telemetry', snap),
+    onState: (ev) => sendToMainWindow('plcTarget:state', ev)
+  })
+})
+
+ipcMain.handle('plcTarget:disconnectTelemetry', async (event) => {
+  assertSender(event)
+  plcTargetClient.disconnectTelemetry({
+    onState: (ev) => sendToMainWindow('plcTarget:state', ev)
+  })
 })
 
 ipcMain.handle('ai:http', async (event, rawRequest: AiHttpRequest) => {

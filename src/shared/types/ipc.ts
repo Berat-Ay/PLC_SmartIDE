@@ -3,6 +3,16 @@ import { CpuConfig } from './hardware'
 import { TagTable } from './tags'
 import { UdtDefinition } from './types'
 import { DataBlockDefinition, LadBlockDefinition, SclBlockDefinition } from './blocks'
+import {
+  TargetApiResult,
+  TargetConnectionConfig,
+  TargetControlAction,
+  TargetControlResponse,
+  TargetDeployResponse,
+  TargetStatusResponse,
+  TargetTelemetrySnapshot,
+  TargetTelemetryStateEvent
+} from './targetPlc'
 
 export interface ProjectLoadPayload {
   projectPath: string
@@ -35,6 +45,7 @@ export interface CreateProjectRequest {
 export interface SecretStatus {
   geminiApiKey: boolean
   openaiApiKey: boolean
+  tinkerPlcApiKey?: boolean
   encryptionAvailable: boolean
 }
 
@@ -55,6 +66,13 @@ export interface ElectronApi {
   pickTiaImportFolder: () => Promise<{ folder: string; files: { path: string; content: string }[] } | null>
   getSecretStatus: () => Promise<SecretStatus>
   setSecret: (key: string, value: string) => Promise<boolean>
+  targetPlcStatus: (cfg: TargetConnectionConfig) => Promise<TargetApiResult<TargetStatusResponse>>
+  targetPlcDeploy: (cfg: TargetConnectionConfig, rbcBytes: Uint8Array) => Promise<TargetApiResult<TargetDeployResponse>>
+  targetPlcControl: (cfg: TargetConnectionConfig, action: TargetControlAction) => Promise<TargetApiResult<TargetControlResponse>>
+  targetPlcConnectTelemetry: (cfg: TargetConnectionConfig) => Promise<TargetApiResult<{ connected: boolean }>>
+  targetPlcDisconnectTelemetry: () => Promise<void>
+  onTargetPlcTelemetry: (callback: (snapshot: TargetTelemetrySnapshot) => void) => () => void
+  onTargetPlcState: (callback: (event: TargetTelemetryStateEvent) => void) => () => void
   /** An AI API request sent by the main process, where a server without CORS headers can still answer */
   aiHttpRequest: (request: AiHttpRequest) => Promise<AiHttpResponse>
   /** Aborts a request started with aiHttpRequest */

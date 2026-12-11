@@ -1,0 +1,25 @@
+{
+  "id": "table_hil_demo",
+  "name": "default_tags",
+  "fileName": "default_tags.tags.json",
+  "tags": [
+    { "id": "t_start", "name": "StartBtn", "dataType": "BOOL", "address": "%I0.0", "comment": "Modbus Coil 0: Start push button" },
+    { "id": "t_stop", "name": "StopBtn", "dataType": "BOOL", "address": "%I0.1", "comment": "Modbus Coil 1: Stop push button" },
+    { "id": "t_entry", "name": "EntrySensor", "dataType": "BOOL", "address": "%I0.2", "comment": "Modbus Coil 2: Entry photo sensor" },
+    { "id": "t_height", "name": "HeightSensor", "dataType": "BOOL", "address": "%I0.3", "comment": "Modbus Coil 3: Tall box optical sensor" },
+    { "id": "t_exit", "name": "ExitSensor", "dataType": "BOOL", "address": "%I0.4", "comment": "Modbus Coil 4: Exit photo sensor" },
+    { "id": "t_high", "name": "TankHighSwitch", "dataType": "BOOL", "address": "%I0.5", "comment": "Modbus Coil 5: Tank >= 85% switch" },
+    { "id": "t_conv", "name": "ConveyorMotor", "dataType": "BOOL", "address": "%Q0.0", "comment": "Modbus DI 0: Belt motor" },
+    { "id": "t_div", "name": "DiverterPusher", "dataType": "BOOL", "address": "%Q0.1", "comment": "Modbus DI 1: Pneumatic diverter" },
+    { "id": "t_drain", "name": "DrainValve", "dataType": "BOOL", "address": "%Q0.2", "comment": "Modbus DI 2: Drain solenoid" },
+    { "id": "t_alarm", "name": "AlarmBeacon", "dataType": "BOOL", "address": "%Q0.3", "comment": "Modbus DI 3: High level alarm" },
+    { "id": "t_relay", "name": "PhysicalRelay", "dataType": "BOOL", "address": "%Q7.0", "comment": "Physical GPIO Relay (DI 56)" },
+    { "id": "t_lvl", "name": "TankLevel", "dataType": "INT", "address": "%IW64", "comment": "Modbus HR 0: Tank level raw" },
+    { "id": "t_fill", "name": "FillValveCmd", "dataType": "INT", "address": "%QW64", "comment": "Modbus IR 0: Fill valve command raw" },
+    { "id": "t_run", "name": "LineRun", "dataType": "BOOL", "address": "%M0.0", "comment": "Latched line active flag" },
+    { "id": "t_divq", "name": "DiverterPulseQ", "dataType": "BOOL", "address": "%M0.1", "comment": "T_Diverter output latch" },
+    { "id": "t_batch", "name": "BatchDone", "dataType": "BOOL", "address": "%M0.2", "comment": "Part counter done bit" },
+    { "id": "t_cnt", "name": "PartsCount", "dataType": "INT", "address": "%MW10", "comment": "Passed/exited box count" },
+    { "id": "t_norm", "name": "TankLevel_Norm", "dataType": "REAL", "address": "%MD20", "comment": "Normalized tank level (0.0..1.0)" }
+  ]
+}

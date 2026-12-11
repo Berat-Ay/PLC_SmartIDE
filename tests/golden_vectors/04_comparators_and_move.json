@@ -1,0 +1,187 @@
+{
+  "name": "04_comparators_and_move",
+  "description": "INT and REAL comparators (EQ, NE, GT, LT, GE, LE) and conditional MOVE preserving OUT when EN=false",
+  "tags": [
+    {
+      "id": "m1",
+      "name": "InInt",
+      "dataType": "INT",
+      "address": "%IW64",
+      "monitorValue": 50
+    },
+    {
+      "id": "m2",
+      "name": "OutInt",
+      "dataType": "INT",
+      "address": "%QW64",
+      "monitorValue": 250
+    },
+    {
+      "id": "m3",
+      "name": "RealVal",
+      "dataType": "REAL",
+      "address": "%MD40",
+      "monitorValue": 12.5
+    }
+  ],
+  "ob1": {
+    "blockType": "OB",
+    "blockNumber": 1,
+    "name": "Main",
+    "fileName": "OB1_Main.lad.json",
+    "optimizedAccess": false,
+    "schemaVersion": "1.0",
+    "interface": {
+      "input": [],
+      "output": [],
+      "inOut": [],
+      "static": [],
+      "temp": [],
+      "constant": []
+    },
+    "networks": [
+      {
+        "id": "n1",
+        "networkNumber": 1,
+        "title": "Conditional MOVE to OutInt",
+        "nodes": [
+          {
+            "id": "n1_c",
+            "kind": "contact",
+            "contactType": "NO_CONTACT",
+            "operand": "%I0.0"
+          },
+          {
+            "id": "n1_mv",
+            "kind": "math",
+            "boxType": "MOVE",
+            "in1": "InInt",
+            "out": "OutInt"
+          }
+        ]
+      },
+      {
+        "id": "n2",
+        "networkNumber": 2,
+        "title": "INT GT 100",
+        "nodes": [
+          {
+            "id": "n2_cmp",
+            "kind": "comparator",
+            "comparatorType": "CMP_GT",
+            "op1": "InInt",
+            "op2": "100",
+            "dataType": "INT"
+          },
+          {
+            "id": "n2_q",
+            "kind": "coil",
+            "coilType": "OUTPUT_COIL",
+            "operand": "%Q0.0"
+          }
+        ]
+      },
+      {
+        "id": "n3",
+        "networkNumber": 3,
+        "title": "INT LE 100",
+        "nodes": [
+          {
+            "id": "n3_cmp",
+            "kind": "comparator",
+            "comparatorType": "CMP_LE",
+            "op1": "InInt",
+            "op2": "100",
+            "dataType": "INT"
+          },
+          {
+            "id": "n3_q",
+            "kind": "coil",
+            "coilType": "OUTPUT_COIL",
+            "operand": "%Q0.1"
+          }
+        ]
+      },
+      {
+        "id": "n4",
+        "networkNumber": 4,
+        "title": "MOVE REAL constant and compare",
+        "nodes": [
+          {
+            "id": "n4_mv",
+            "kind": "math",
+            "boxType": "MOVE",
+            "in1": "12.5",
+            "out": "RealVal"
+          },
+          {
+            "id": "n4_cmp",
+            "kind": "comparator",
+            "comparatorType": "CMP_GE",
+            "op1": "RealVal",
+            "op2": "12.5",
+            "dataType": "REAL"
+          },
+          {
+            "id": "n4_q",
+            "kind": "coil",
+            "coilType": "OUTPUT_COIL",
+            "operand": "%Q0.2"
+          }
+        ]
+      }
+    ]
+  },
+  "rbc_base64": "UkJDMQEAAQAAAAoAlgBgAGAAAAFAABAAAAAAAAAAQABgAAAAaQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADMgwSB3qgySpO76ArwPb7s7nUNrSIvVNHLYEwX2i8EwARAAAAAAFmEOACAAQAAAJAFAAAABYAEAAhoBIABAAAAoZAAAADIWGRIBAAAAGgEgAEAAAChkAAAANRYZEgEAAAEaAWEOACkAAEhBJwIoAAABYAEAAiMCKAAAKQAASEE6FhkSAQAAAhr/",
+  "cycles": [
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "bits": {
+          "%I0.0": true
+        },
+        "words": {
+          "%IW64": 250
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": true,
+          "%Q0.1": false,
+          "%Q0.2": true
+        },
+        "words": {
+          "%QW64": 250
+        }
+      }
+    },
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "bits": {
+          "%I0.0": false
+        },
+        "words": {
+          "%IW64": 50
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": false,
+          "%Q0.1": true,
+          "%Q0.2": true
+        },
+        "words": {
+          "%QW64": 250
+        }
+      }
+    }
+  ],
+  "meta": {
+    "timerIds": {},
+    "counterIds": {},
+    "edgeIds": {},
+    "scanCycleMs": 10,
+    "watchdogMs": 150
+  }
+}

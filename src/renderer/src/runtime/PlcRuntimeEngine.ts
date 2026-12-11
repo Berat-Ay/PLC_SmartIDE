@@ -765,10 +765,18 @@ export class PlcRuntimeEngine {
     return this.projectPayload?.hardware?.general?.cycleWatchdogTimeMs || 150
   }
 
-  /** Over the limit: time error and OB80 (or STOP if OB80 is absent). Over twice the limit: STOP. */
+  /** Over the limit: time error and OB80 (or STOP if OB80 is absent / 1x on SoftPLC). Over twice the limit: STOP. */
   private checkWatchdog(durationMs: number): void {
     if (this.state !== 'RUN') return
     const limit = this.watchdogLimit()
+    const general = this.projectPayload?.hardware?.general
+    const profile = getCpuProfile(general?.targetCpu || general?.cpuName || this.projectPayload?.metadata?.targetCpu)
+    if (profile?.singleThresholdWatchdog) {
+      if (durationMs > limit) {
+        this.faultStop(`Cycle time ${durationMs.toFixed(1)} ms exceeded the watchdog limit of ${limit} ms`)
+      }
+      return
+    }
     if (durationMs > limit * 2) {
       this.faultStop(`Cycle time ${durationMs.toFixed(1)} ms exceeded twice the watchdog limit of ${limit} ms`)
     } else if (durationMs > limit) {

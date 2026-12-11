@@ -8,6 +8,8 @@ export function makeTabId(type: TabType, targetId?: string): string {
   switch (type) {
     case 'hardware':
       return 'tab_hardware_config'
+    case 'targetPlc':
+      return 'tab_target_plc'
     case 'allTags':
       return 'tab_all_tags'
     case 'simulation':

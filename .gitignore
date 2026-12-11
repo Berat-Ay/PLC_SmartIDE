@@ -32,6 +32,9 @@ tools/tia-bridge/TiaBridge.exe
 # Screenshots shared while reviewing the GUI
 ScreenShots/
 
+# Rust Soft-PLC build artifacts
+runtime-rs/target/
+
 # Screenshots and the report written by npm run test:gui
 artifacts/
 

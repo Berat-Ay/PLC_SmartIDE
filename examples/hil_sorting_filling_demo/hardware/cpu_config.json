@@ -1,0 +1,75 @@
+{
+  "general": {
+    "cpuName": "Rungline Tinker SoftPLC (RK3288)",
+    "targetCpu": "Rungline Tinker SoftPLC (RK3288) (RUNGLINE-TB-RK3288)",
+    "cycleWatchdogTimeMs": 150,
+    "minCycleTimeEnabled": true,
+    "minCycleTimeMs": 10,
+    "retentiveMemory": {
+      "startByte": 0,
+      "byteCount": 0
+    }
+  },
+  "systemMemory": {
+    "enabled": false,
+    "byteAddress": 1
+  },
+  "clockMemory": {
+    "enabled": false,
+    "byteAddress": 0
+  },
+  "digitalIO": {
+    "diStartByte": 0,
+    "dqStartByte": 0,
+    "diChannels": [
+      { "channelIndex": 0, "address": "%I0.0", "name": "StartBtn", "filterDelay": "0.8 ms", "enableRisingEdgeInterrupt": false, "enableFallingEdgeInterrupt": false },
+      { "channelIndex": 1, "address": "%I0.1", "name": "StopBtn", "filterDelay": "0.8 ms", "enableRisingEdgeInterrupt": false, "enableFallingEdgeInterrupt": false },
+      { "channelIndex": 2, "address": "%I0.2", "name": "EntrySensor", "filterDelay": "0.8 ms", "enableRisingEdgeInterrupt": false, "enableFallingEdgeInterrupt": false },
+      { "channelIndex": 3, "address": "%I0.3", "name": "HeightSensor", "filterDelay": "0.8 ms", "enableRisingEdgeInterrupt": false, "enableFallingEdgeInterrupt": false },
+      { "channelIndex": 4, "address": "%I0.4", "name": "ExitSensor", "filterDelay": "0.8 ms", "enableRisingEdgeInterrupt": false, "enableFallingEdgeInterrupt": false },
+      { "channelIndex": 5, "address": "%I0.5", "name": "TankHighSwitch", "filterDelay": "0.8 ms", "enableRisingEdgeInterrupt": false, "enableFallingEdgeInterrupt": false },
+      { "channelIndex": 56, "address": "%I7.0", "name": "GPIO_DI_0", "filterDelay": "0.8 ms", "enableRisingEdgeInterrupt": false, "enableFallingEdgeInterrupt": false }
+    ],
+    "dqChannels": [
+      { "channelIndex": 0, "address": "%Q0.0", "name": "ConveyorMotor" },
+      { "channelIndex": 1, "address": "%Q0.1", "name": "DiverterPusher" },
+      { "channelIndex": 2, "address": "%Q0.2", "name": "DrainValve" },
+      { "channelIndex": 3, "address": "%Q0.3", "name": "AlarmBeacon" },
+      { "channelIndex": 56, "address": "%Q7.0", "name": "PhysicalRelay" }
+    ]
+  },
+  "analogIO": {
+    "aiChannels": [
+      {
+        "channelIndex": 0,
+        "address": "%IW64",
+        "name": "TankLevel",
+        "measurementType": "0..10 V",
+        "scalingNote": "0..27648 Nominal Range",
+        "smoothing": "None",
+        "wireBreakCheck": false,
+        "overflowUnderflowCheck": false,
+        "triggerOb82OnFault": false
+      }
+    ],
+    "aqChannels": [
+      {
+        "channelIndex": 0,
+        "address": "%QW64",
+        "name": "FillValveCmd",
+        "outputType": "0..10 V",
+        "scalingNote": "0..27648 Nominal Range"
+      }
+    ]
+  },
+  "organizationBlocks": [
+    {
+      "blockNumber": 1,
+      "name": "OB1_Main",
+      "type": "Cyclic",
+      "enabled": true,
+      "priority": 1,
+      "description": "Cyclic 10ms RT bytecode execution"
+    }
+  ]
+}

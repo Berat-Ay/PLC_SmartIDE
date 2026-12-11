@@ -1,0 +1,202 @@
+{
+  "blockType": "OB",
+  "blockNumber": 1,
+  "name": "OB1_Main",
+  "fileName": "OB1_Main.lad.json",
+  "optimizedAccess": false,
+  "interface": {
+    "input": [],
+    "output": [],
+    "inOut": [],
+    "static": [],
+    "temp": [],
+    "constant": []
+  },
+  "networks": [
+    {
+      "id": "nw1",
+      "networkNumber": 1,
+      "title": "Line Start / Stop Seal-In Latch",
+      "nodes": [
+        {
+          "id": "nw1_branch",
+          "kind": "parallel",
+          "branches": [
+            [
+              { "id": "nw1_start", "kind": "contact", "contactType": "NO_CONTACT", "operand": "StartBtn" }
+            ],
+            [
+              { "id": "nw1_seal", "kind": "contact", "contactType": "NO_CONTACT", "operand": "LineRun" }
+            ]
+          ]
+        },
+        { "id": "nw1_stop", "kind": "contact", "contactType": "NC_CONTACT", "operand": "StopBtn" },
+        { "id": "nw1_out", "kind": "coil", "coilType": "OUTPUT_COIL", "operand": "LineRun" }
+      ]
+    },
+    {
+      "id": "nw2",
+      "networkNumber": 2,
+      "title": "Conveyor Motor & Physical 3.3V Relay (%Q7.0)",
+      "nodes": [
+        { "id": "nw2_run", "kind": "contact", "contactType": "NO_CONTACT", "operand": "LineRun" },
+        { "id": "nw2_conv", "kind": "coil", "coilType": "OUTPUT_COIL", "operand": "ConveyorMotor" },
+        { "id": "nw2_relay", "kind": "coil", "coilType": "OUTPUT_COIL", "operand": "PhysicalRelay" }
+      ]
+    },
+    {
+      "id": "nw3",
+      "networkNumber": 3,
+      "title": "Tall Part Optical Diverter Pulse (600ms TP)",
+      "nodes": [
+        { "id": "nw3_run", "kind": "contact", "contactType": "NO_CONTACT", "operand": "LineRun" },
+        { "id": "nw3_height", "kind": "contact", "contactType": "NO_CONTACT", "operand": "HeightSensor" },
+        {
+          "id": "nw3_tp",
+          "kind": "timer",
+          "timerType": "TP",
+          "instanceDb": "T_Diverter",
+          "inOperand": "IN",
+          "ptOperand": "T#600ms",
+          "qOperand": "DiverterPulseQ",
+          "etOperand": "ET"
+        },
+        { "id": "nw3_div", "kind": "coil", "coilType": "OUTPUT_COIL", "operand": "DiverterPusher" }
+      ]
+    },
+    {
+      "id": "nw4",
+      "networkNumber": 4,
+      "title": "Exit Sensor Part Counter (CTU)",
+      "nodes": [
+        { "id": "nw4_exit", "kind": "contact", "contactType": "NO_CONTACT", "operand": "ExitSensor" },
+        {
+          "id": "nw4_ctu",
+          "kind": "counter",
+          "counterType": "CTU",
+          "instanceDb": "C_Parts",
+          "cuCdOperand": "CU",
+          "rLdOperand": "StopBtn",
+          "pvOperand": "10",
+          "qOperand": "BatchDone",
+          "cvOperand": "PartsCount"
+        }
+      ]
+    },
+    {
+      "id": "nw5",
+      "networkNumber": 5,
+      "title": "Normalize Tank Level (%IW64 -> %MD20)",
+      "nodes": [
+        {
+          "id": "nw5_norm",
+          "kind": "math",
+          "boxType": "NORM_X",
+          "min": "0",
+          "value": "TankLevel",
+          "max": "27648",
+          "out": "TankLevel_Norm"
+        }
+      ]
+    },
+    {
+      "id": "nw6",
+      "networkNumber": 6,
+      "title": "Proportional Fill Valve Control (%QW64)",
+      "nodes": [
+        { "id": "nw6_run", "kind": "contact", "contactType": "NO_CONTACT", "operand": "LineRun" },
+        {
+          "id": "nw6_cmp",
+          "kind": "comparator",
+          "comparatorType": "CMP_LT",
+          "op1": "TankLevel_Norm",
+          "op2": "0.85",
+          "dataType": "REAL"
+        },
+        {
+          "id": "nw6_scale",
+          "kind": "math",
+          "boxType": "SCALE_X",
+          "min": "27648",
+          "value": "TankLevel_Norm",
+          "max": "15000",
+          "out": "FillValveCmd"
+        }
+      ]
+    },
+    {
+      "id": "nw7",
+      "networkNumber": 7,
+      "title": "Close Fill Valve on Stop or High Tank",
+      "nodes": [
+        {
+          "id": "nw7_cond",
+          "kind": "parallel",
+          "branches": [
+            [
+              { "id": "nw7_notrun", "kind": "contact", "contactType": "NC_CONTACT", "operand": "LineRun" }
+            ],
+            [
+              {
+                "id": "nw7_ge",
+                "kind": "comparator",
+                "comparatorType": "CMP_GE",
+                "op1": "TankLevel_Norm",
+                "op2": "0.85",
+                "dataType": "REAL"
+              }
+            ],
+            [
+              { "id": "nw7_sw", "kind": "contact", "contactType": "NO_CONTACT", "operand": "TankHighSwitch" }
+            ]
+          ]
+        },
+        {
+          "id": "nw7_zero",
+          "kind": "math",
+          "boxType": "MOVE",
+          "in1": "0",
+          "out": "FillValveCmd"
+        }
+      ]
+    },
+    {
+      "id": "nw8",
+      "networkNumber": 8,
+      "title": "High Tank Drain Solenoid & 500ms Over-Level Alarm",
+      "nodes": [
+        {
+          "id": "nw8_faultcond",
+          "kind": "parallel",
+          "branches": [
+            [
+              { "id": "nw8_sw", "kind": "contact", "contactType": "NO_CONTACT", "operand": "TankHighSwitch" }
+            ],
+            [
+              {
+                "id": "nw8_spike",
+                "kind": "comparator",
+                "comparatorType": "CMP_GT",
+                "op1": "TankLevel",
+                "op2": "28000",
+                "dataType": "INT"
+              }
+            ]
+          ]
+        },
+        { "id": "nw8_drain", "kind": "coil", "coilType": "OUTPUT_COIL", "operand": "DrainValve" },
+        {
+          "id": "nw8_ton",
+          "kind": "timer",
+          "timerType": "TON",
+          "instanceDb": "T_Alarm",
+          "inOperand": "IN",
+          "ptOperand": "T#500ms",
+          "qOperand": "Q",
+          "etOperand": "ET"
+        },
+        { "id": "nw8_alm", "kind": "coil", "coilType": "OUTPUT_COIL", "operand": "AlarmBeacon" }
+      ]
+    }
+  ]
+}

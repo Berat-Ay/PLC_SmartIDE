@@ -1,0 +1,230 @@
+{
+  "name": "02_iec_timers",
+  "description": "IEC TON, TOF, and TP timer state machines across multiple dt_ms steps",
+  "tags": [],
+  "ob1": {
+    "blockType": "OB",
+    "blockNumber": 1,
+    "name": "Main",
+    "fileName": "OB1_Main.lad.json",
+    "optimizedAccess": false,
+    "schemaVersion": "1.0",
+    "interface": {
+      "input": [],
+      "output": [],
+      "inOut": [],
+      "static": [],
+      "temp": [],
+      "constant": []
+    },
+    "networks": [
+      {
+        "id": "n1",
+        "networkNumber": 1,
+        "title": "TON 100ms",
+        "nodes": [
+          {
+            "id": "n1_c",
+            "kind": "contact",
+            "contactType": "NO_CONTACT",
+            "operand": "%I0.0"
+          },
+          {
+            "id": "n1_t",
+            "kind": "timer",
+            "timerType": "TON",
+            "instanceDb": "T1",
+            "inOperand": "RLO",
+            "ptOperand": "T#100ms",
+            "qOperand": "%Q0.0",
+            "etOperand": "%MD10"
+          }
+        ]
+      },
+      {
+        "id": "n2",
+        "networkNumber": 2,
+        "title": "TOF 100ms",
+        "nodes": [
+          {
+            "id": "n2_c",
+            "kind": "contact",
+            "contactType": "NO_CONTACT",
+            "operand": "%I0.1"
+          },
+          {
+            "id": "n2_t",
+            "kind": "timer",
+            "timerType": "TOF",
+            "instanceDb": "T2",
+            "inOperand": "RLO",
+            "ptOperand": "T#100ms",
+            "qOperand": "%Q0.1",
+            "etOperand": "%MD14"
+          }
+        ]
+      },
+      {
+        "id": "n3",
+        "networkNumber": 3,
+        "title": "TP 100ms",
+        "nodes": [
+          {
+            "id": "n3_c",
+            "kind": "contact",
+            "contactType": "NO_CONTACT",
+            "operand": "%I0.2"
+          },
+          {
+            "id": "n3_t",
+            "kind": "timer",
+            "timerType": "TP",
+            "instanceDb": "T3",
+            "inOperand": "RLO",
+            "ptOperand": "T#100ms",
+            "qOperand": "%Q0.2",
+            "etOperand": "%MD18"
+          }
+        ]
+      }
+    ]
+  },
+  "rbc_base64": "UkJDMQEAAQAAAAoAlgBgAGAAAAFAABAAAwAAAAAAQABgAAAAWwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABsfAVJU9Hvpm21Ba6gQ5b1/N5cjmu2Oh47l4Stg9v+NARAAAAAAFihkAAAAUAAAGRIBAAAAVwAAJgIKAAAaARAAAAABFihkAAAAUQEAGRIBAAABVwEAJgIOAAAaARAAAAACFihkAAAAUgIAGRIBAAACVwIAJgISAAAa/w==",
+  "cycles": [
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "bits": {
+          "%I0.0": true,
+          "%I0.1": true,
+          "%I0.2": true
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": false,
+          "%Q0.1": true,
+          "%Q0.2": true
+        },
+        "timers": {
+          "T1": {
+            "Q": false,
+            "ET": 0
+          },
+          "T2": {
+            "Q": true,
+            "ET": 0
+          },
+          "T3": {
+            "Q": true,
+            "ET": 0
+          }
+        }
+      }
+    },
+    {
+      "dt_ms": 60,
+      "inputs": {
+        "bits": {
+          "%I0.0": true,
+          "%I0.1": false,
+          "%I0.2": true
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": false,
+          "%Q0.1": true,
+          "%Q0.2": true
+        },
+        "timers": {
+          "T1": {
+            "Q": false,
+            "ET": 60
+          },
+          "T2": {
+            "Q": true,
+            "ET": 0
+          },
+          "T3": {
+            "Q": true,
+            "ET": 60
+          }
+        }
+      }
+    },
+    {
+      "dt_ms": 50,
+      "inputs": {
+        "bits": {
+          "%I0.0": true,
+          "%I0.1": false,
+          "%I0.2": true
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": true,
+          "%Q0.1": true,
+          "%Q0.2": false
+        },
+        "timers": {
+          "T1": {
+            "Q": true,
+            "ET": 100
+          },
+          "T2": {
+            "Q": true,
+            "ET": 50
+          },
+          "T3": {
+            "Q": false,
+            "ET": 100
+          }
+        }
+      }
+    },
+    {
+      "dt_ms": 60,
+      "inputs": {
+        "bits": {
+          "%I0.0": false,
+          "%I0.1": false,
+          "%I0.2": false
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": false,
+          "%Q0.1": false,
+          "%Q0.2": false
+        },
+        "timers": {
+          "T1": {
+            "Q": false,
+            "ET": 0
+          },
+          "T2": {
+            "Q": false,
+            "ET": 100
+          },
+          "T3": {
+            "Q": false,
+            "ET": 0
+          }
+        }
+      }
+    }
+  ],
+  "meta": {
+    "timerIds": {
+      "T1": 0,
+      "T2": 1,
+      "T3": 2
+    },
+    "counterIds": {},
+    "edgeIds": {},
+    "scanCycleMs": 10,
+    "watchdogMs": 150
+  }
+}

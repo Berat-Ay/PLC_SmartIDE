@@ -1,0 +1,243 @@
+{
+  "name": "01_bit_logic_and_edges",
+  "description": "NO/NC contacts, parallel seal-in latch, SET/RESET coils, NEGATED_COIL, P_TRIG, and N_TRIG",
+  "tags": [
+    {
+      "id": "t1",
+      "name": "StartBtn",
+      "dataType": "BOOL",
+      "address": "%I0.0",
+      "monitorValue": false
+    },
+    {
+      "id": "t2",
+      "name": "StopNc",
+      "dataType": "BOOL",
+      "address": "%I0.1",
+      "monitorValue": true
+    },
+    {
+      "id": "t3",
+      "name": "EdgeIn",
+      "dataType": "BOOL",
+      "address": "%I0.2",
+      "monitorValue": false
+    },
+    {
+      "id": "t4",
+      "name": "MotorRun",
+      "dataType": "BOOL",
+      "address": "%Q0.0",
+      "monitorValue": false
+    },
+    {
+      "id": "t5",
+      "name": "MotorOffLamp",
+      "dataType": "BOOL",
+      "address": "%Q0.1",
+      "monitorValue": true
+    },
+    {
+      "id": "t6",
+      "name": "RisingLatched",
+      "dataType": "BOOL",
+      "address": "%Q0.2",
+      "monitorValue": false
+    },
+    {
+      "id": "t7",
+      "name": "FallingLatched",
+      "dataType": "BOOL",
+      "address": "%Q0.3",
+      "monitorValue": true
+    }
+  ],
+  "ob1": {
+    "blockType": "OB",
+    "blockNumber": 1,
+    "name": "Main",
+    "fileName": "OB1_Main.lad.json",
+    "optimizedAccess": false,
+    "schemaVersion": "1.0",
+    "interface": {
+      "input": [],
+      "output": [],
+      "inOut": [],
+      "static": [],
+      "temp": [],
+      "constant": []
+    },
+    "networks": [
+      {
+        "id": "n1",
+        "networkNumber": 1,
+        "title": "Seal-in Latch and Negated Lamp",
+        "nodes": [
+          {
+            "id": "n1_par",
+            "kind": "parallel",
+            "branches": [
+              [
+                {
+                  "id": "n1_c1",
+                  "kind": "contact",
+                  "contactType": "NO_CONTACT",
+                  "operand": "StartBtn",
+                  "address": "%I0.0"
+                }
+              ],
+              [
+                {
+                  "id": "n1_c2",
+                  "kind": "contact",
+                  "contactType": "NO_CONTACT",
+                  "operand": "MotorRun",
+                  "address": "%Q0.0"
+                }
+              ]
+            ]
+          },
+          {
+            "id": "n1_stop",
+            "kind": "contact",
+            "contactType": "NC_CONTACT",
+            "operand": "StopNc",
+            "address": "%I0.1"
+          },
+          {
+            "id": "n1_q0",
+            "kind": "coil",
+            "coilType": "OUTPUT_COIL",
+            "operand": "MotorRun",
+            "address": "%Q0.0"
+          },
+          {
+            "id": "n1_q1",
+            "kind": "coil",
+            "coilType": "NEGATED_COIL",
+            "operand": "MotorOffLamp",
+            "address": "%Q0.1"
+          }
+        ]
+      },
+      {
+        "id": "n2",
+        "networkNumber": 2,
+        "title": "P_TRIG Sets RisingLatched",
+        "nodes": [
+          {
+            "id": "n2_p",
+            "kind": "contact",
+            "contactType": "P_TRIG",
+            "operand": "EdgeIn",
+            "address": "%I0.2",
+            "edgeTag": "EdgePos_M"
+          },
+          {
+            "id": "n2_s",
+            "kind": "coil",
+            "coilType": "SET_COIL",
+            "operand": "RisingLatched",
+            "address": "%Q0.2"
+          }
+        ]
+      },
+      {
+        "id": "n3",
+        "networkNumber": 3,
+        "title": "N_TRIG Sets FallingLatched and Resets RisingLatched",
+        "nodes": [
+          {
+            "id": "n3_n",
+            "kind": "contact",
+            "contactType": "N_TRIG",
+            "operand": "EdgeIn",
+            "address": "%I0.2",
+            "edgeTag": "EdgeNeg_M"
+          },
+          {
+            "id": "n3_s",
+            "kind": "coil",
+            "coilType": "SET_COIL",
+            "operand": "FallingLatched",
+            "address": "%Q0.3"
+          },
+          {
+            "id": "n3_r",
+            "kind": "coil",
+            "coilType": "RESET_COIL",
+            "operand": "RisingLatched",
+            "address": "%Q0.2"
+          }
+        ]
+      }
+    ]
+  },
+  "rbc_base64": "UkJDMQEAAQAAAAoAlgBgAGAAAAFAABAAAAAAAAIAQABgAAAATAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwK0Hy+57rq0d2SsWWcVYb8qIM/m+GPJ7Q/U7dde23DARkQAAAAABYdEAEAAAAWFxEAAAABFhkSAQAAABkTAQAAARoBEAAAAAIbAAAWGRQBAAACGgEQAAAAAhwBABYZFAEAAAMZFQEAAAIa/w==",
+  "cycles": [
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "bits": {
+          "%I0.0": true,
+          "%I0.1": false,
+          "%I0.2": false
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": true,
+          "%Q0.1": false,
+          "%Q0.2": false,
+          "%Q0.3": false
+        }
+      }
+    },
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "bits": {
+          "%I0.0": false,
+          "%I0.1": false,
+          "%I0.2": true
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": true,
+          "%Q0.1": false,
+          "%Q0.2": true,
+          "%Q0.3": false
+        }
+      }
+    },
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "bits": {
+          "%I0.0": false,
+          "%I0.1": true,
+          "%I0.2": false
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": false,
+          "%Q0.1": true,
+          "%Q0.2": false,
+          "%Q0.3": true
+        }
+      }
+    }
+  ],
+  "meta": {
+    "timerIds": {},
+    "counterIds": {},
+    "edgeIds": {
+      "EDGEPOS_M": 0,
+      "EDGENEG_M": 1
+    },
+    "scanCycleMs": 10,
+    "watchdogMs": 150
+  }
+}

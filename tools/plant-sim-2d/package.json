@@ -1,0 +1,11 @@
+{
+  "name": "rungline-plant-sim-2d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone 2D Process & Fault Injection Simulator for Rungline Soft-PLC (Modbus TCP Client)",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "proj_hil_sorting_filling_demo",
+  "name": "HIL_Sorting_Filling_Demo",
+  "targetCpu": "Rungline Tinker SoftPLC (RK3288)",
+  "firmwareVersion": "V1.0",
+  "schemaVersion": "1.0.0",
+  "author": "Rungline",
+  "description": "Reference hybrid sorting conveyor & proportional tank filling demo for Tinker Board SoftPLC (M6/M7)",
+  "createdAt": "2026-12-03T15:00:00.000Z",
+  "updatedAt": "2026-12-03T15:00:00.000Z"
+}
