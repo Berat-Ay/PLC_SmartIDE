@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rungline 2D Process &amp; Fault Injection Simulator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d11;
+      --panel: #12151c;
+      --border: #252b38;
+      --text: #e2e8f0;
+      --muted: #8b95a7;
+      --cyan: #22d3ee;
+      --emerald: #34d399;
+      --amber: #f59e0b;
+      --red: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .title { font-size: 14px; font-weight: 700; color: #fff; }
+    .sub { font-size: 11px; color: var(--muted); }
+    .badge {
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: #0e1117;
+    }
+    .badge.ok { border-color: #10b981; color: var(--emerald); }
+    .badge.warn { border-color: #d97706; color: var(--amber); }
+    .badge.err { border-color: #dc2626; color: var(--red); }
+    .layout {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 1080px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .card h2 {
+      margin: 0 0 10px 0;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--cyan);
+    }
+    canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #080a0e;
+      border: 1px solid var(--border);
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 6px 10px;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      background: #1a202c;
+      color: var(--text);
+      border: 1px solid #353f52;
+      cursor: pointer;
+    }
+    .btn:hover { background: #232b3b; }
+    .btn.primary { background: #0e7490; border-color: #22d3ee; color: #fff; }
+    .btn.green { background: #065f46; border-color: #10b981; color: #fff; }
+    .btn.red { background: #7f1d1d; border-color: #ef4444; color: #fff; }
+    .btn.amber { background: #78350f; border-color: #f59e0b; color: #fff; }
+    input, select {
+      background: #0b0e14;
+      color: #fff;
+      border: 1px solid #323a4b;
+      padding: 5px 7px;
+      font: inherit;
+      font-size: 11px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .sensor-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 0;
+      border-bottom: 1px solid #1b202b;
+      font-size: 11px;
+    }
+    .io-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 8px;
+      font-size: 11px;
+    }
+    .io-box {
+      background: #0d1016;
+      border: 1px solid #222836;
+      padding: 8px;
+    }
+    .io-box strong { display: block; color: var(--muted); font-size: 10px; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="title">Rungline 2D Hybrid Sorting &amp; Tank Filling Simulator</div>
+      <div class="sub">Standalone Modbus TCP Client (50 ms cycle) • Single S7 PII/PIQ Map (%I0.0..5, %Q0.0..3, %Q7.0, %IW64, %QW64)</div>
+    </div>
+    <div class="row">
+      <span id="modbusBadge" class="badge">MODBUS: IDLE</span>
+      <span id="countsBadge" class="badge">SORTED: 0 | PASSED: 0</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <div>
+      <div class="card">
+        <canvas id="plantCanvas" width="840" height="440"></canvas>
+      </div>
+
+      <div class="card">
+        <h2>Live Modbus Register Strip</h2>
+        <div class="io-strip">
+          <div class="io-box">
+            <strong>COILS 0..5 (%I0.0..%I0.5)</strong>
+            <div id="coilsReadout">000000</div>
+          </div>
+          <div class="io-box">
+            <strong>DI 0..3 &amp; 56 (%Q0.0..%Q0.3, %Q7.0)</strong>
+            <div id="diReadout">Q0=0000 | Q7.0=0</div>
+          </div>
+          <div class="io-box">
+            <strong>HR 0 (%IW64 TankLevel)</strong>
+            <div id="hrReadout">0</div>
+          </div>
+          <div class="io-box">
+            <strong>IR 0 (%QW64 FillValveCmd)</strong>
+            <div id="irReadout">0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>PLC Connection &amp; Analog Scale</h2>
+        <div class="row" style="margin-bottom:8px;">
+          <label>Host <input id="plcHostInput" type="text" value="127.0.0.1" size="14" /></label>
+          <label>Port <input id="plcPortInput" type="number" value="502" style="width:74px;" /></label>
+          <button id="applyEndpointBtn" class="btn primary">Apply</button>
+        </div>
+        <div class="row">
+          <label>Analog Scale
+            <select id="scaleModeSelect">
+              <option value="27648">27648 (S7 Nominal)</option>
+              <option value="1000">1000 (Factory I/O Scale=100)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Process Controls</h2>
+        <div class="row" style="margin-bottom:8px;">
+          <button id="startToggleBtn" class="btn green">Start (%I0.0): OFF</button>
+          <button id="stopToggleBtn" class="btn red">Stop (%I0.1): OFF</button>
+        </div>
+        <div class="row">
+          <button id="spawnNormalBtn" class="btn">Spawn Normal Box</button>
+          <button id="spawnTallBtn" class="btn amber">Spawn Tall Box</button>
+          <button id="autoSpawnBtn" class="btn primary">Auto-Spawn: ON</button>
+          <button id="resetBtn" class="btn">Reset Plant</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Fault Injection 1 — Digital Sensors</h2>
+        <div id="sensorFaultsList"></div>
+      </div>
+
+      <div class="card">
+        <h2>Fault Injection 2 — Actuator Jams</h2>
+        <div class="row">
+          <button id="conveyorJamBtn" class="btn">Conveyor Jam: OFF</button>
+          <button id="diverterJamBtn" class="btn">Diverter Jam: OFF</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Fault Injection 3 — Analog (%IW64)</h2>
+        <div class="grid-2">
+          <label>Mode
+            <select id="analogFaultMode">
+              <option value="none">None</option>
+              <option value="drift">Drift (+Offset %)</option>
+              <option value="noise">Sinusoidal Noise (%)</option>
+              <option value="spike">Out-of-Range Spike</option>
+            </select>
+          </label>
+          <label>Spike Raw (0..32767)
+            <input id="analogSpikeInput" type="number" value="32000" min="0" max="32767" />
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Fault Injection 4 — Modbus Plant Link</h2>
+        <div class="row">
+          <select id="linkFaultSelect">
+            <option value="normal">Normal (50 ms Active Poll)</option>
+            <option value="silent">Silent (&gt;1000 ms Timeout Test)</option>
+            <option value="drop_socket">Drop Plant Link (Close TCP Socket)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/canvas.js"></script>
+</body>
+</html>

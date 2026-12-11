@@ -1,0 +1,179 @@
+{
+  "name": "06_analog_norm_scale",
+  "description": "Big-endian %IW64 -> NORM_X(0..27648) -> SCALE_X(0..1000) -> %QW64 plus NORM_X(max==min) preserving OUT",
+  "tags": [
+    {
+      "id": "s1",
+      "name": "RawLevel",
+      "dataType": "INT",
+      "address": "%IW64",
+      "monitorValue": 27648
+    },
+    {
+      "id": "s2",
+      "name": "NormVal",
+      "dataType": "REAL",
+      "address": "%MD50",
+      "monitorValue": 1
+    },
+    {
+      "id": "s3",
+      "name": "ValveOut",
+      "dataType": "INT",
+      "address": "%QW64",
+      "monitorValue": 1000
+    },
+    {
+      "id": "s4",
+      "name": "ZeroSpan",
+      "dataType": "INT",
+      "address": "%IW66",
+      "monitorValue": 0
+    },
+    {
+      "id": "s5",
+      "name": "ErrTestOut",
+      "dataType": "REAL",
+      "address": "%MD54",
+      "monitorValue": 138.24000549316406
+    }
+  ],
+  "ob1": {
+    "blockType": "OB",
+    "blockNumber": 1,
+    "name": "Main",
+    "fileName": "OB1_Main.lad.json",
+    "optimizedAccess": false,
+    "schemaVersion": "1.0",
+    "interface": {
+      "input": [],
+      "output": [],
+      "inOut": [],
+      "static": [],
+      "temp": [],
+      "constant": []
+    },
+    "networks": [
+      {
+        "id": "n1",
+        "networkNumber": 1,
+        "title": "Normalize RawLevel",
+        "nodes": [
+          {
+            "id": "n1_norm",
+            "kind": "math",
+            "boxType": "NORM_X",
+            "min": "0",
+            "value": "RawLevel",
+            "max": "27648",
+            "out": "NormVal"
+          },
+          {
+            "id": "n1_eno",
+            "kind": "coil",
+            "coilType": "OUTPUT_COIL",
+            "operand": "%Q0.0"
+          }
+        ]
+      },
+      {
+        "id": "n2",
+        "networkNumber": 2,
+        "title": "Scale to ValveOut (0..1000)",
+        "nodes": [
+          {
+            "id": "n2_scale",
+            "kind": "math",
+            "boxType": "SCALE_X",
+            "min": "0",
+            "value": "NormVal",
+            "max": "1000",
+            "out": "ValveOut"
+          },
+          {
+            "id": "n2_eno",
+            "kind": "coil",
+            "coilType": "OUTPUT_COIL",
+            "operand": "%Q0.1"
+          }
+        ]
+      },
+      {
+        "id": "n3",
+        "networkNumber": 3,
+        "title": "NORM_X with max == min preserves ErrTestOut",
+        "nodes": [
+          {
+            "id": "n3_norm",
+            "kind": "math",
+            "boxType": "NORM_X",
+            "min": "0",
+            "value": "RawLevel",
+            "max": "ZeroSpan",
+            "out": "ErrTestOut"
+          },
+          {
+            "id": "n3_eno",
+            "kind": "coil",
+            "coilType": "OUTPUT_COIL",
+            "operand": "%Q0.2"
+          }
+        ]
+      }
+    ]
+  },
+  "rbc_base64": "UkJDMQEAAQAAAAoAlgBgAGAAAAFAABAAAAAAAAAAQABgAAAAhQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM87IwtRwsYEaR9zuxu1Mv9lFF5mfmBkJhv03PgSkJpXAWEgACgAAAAAKiAAQAAAKigAbAAAKkhhCQAnAjIAAAFgAgAaAhkSAQAAABoBYSAAKAAAAAAqIwIyAAAo6AMAACpJYQoAKyQBQAAAAWACABoCGRIBAAABGgFhIAAoAAAAACogAEAAACogAEIAACpIYQkAJwI2AAABYAIAGgIZEgEAAAIa/w==",
+  "cycles": [
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "words": {
+          "%IW64": 13824,
+          "%IW66": 100
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": true,
+          "%Q0.1": true,
+          "%Q0.2": true
+        },
+        "words": {
+          "%QW64": 500
+        },
+        "reals": {
+          "%MD54": 138.24
+        }
+      }
+    },
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "words": {
+          "%IW64": 27648,
+          "%IW66": 0
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": true,
+          "%Q0.1": true,
+          "%Q0.2": false
+        },
+        "words": {
+          "%QW64": 1000
+        },
+        "reals": {
+          "%MD54": 138.24
+        }
+      }
+    }
+  ],
+  "meta": {
+    "timerIds": {},
+    "counterIds": {},
+    "edgeIds": {},
+    "scanCycleMs": 10,
+    "watchdogMs": 150
+  }
+}

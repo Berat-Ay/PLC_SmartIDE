@@ -1,0 +1,287 @@
+{
+  "name": "03_iec_counters",
+  "description": "IEC CTU, CTD, and CTUD counters verifying QU, QD, CV, and Reset/Load",
+  "tags": [
+    {
+      "id": "c1",
+      "name": "CtuCv",
+      "dataType": "DINT",
+      "address": "%MD20",
+      "monitorValue": 0
+    },
+    {
+      "id": "c2",
+      "name": "CtdCv",
+      "dataType": "DINT",
+      "address": "%MD24",
+      "monitorValue": 0
+    },
+    {
+      "id": "c3",
+      "name": "CtudCv",
+      "dataType": "DINT",
+      "address": "%MD28",
+      "monitorValue": 0
+    }
+  ],
+  "ob1": {
+    "blockType": "OB",
+    "blockNumber": 1,
+    "name": "Main",
+    "fileName": "OB1_Main.lad.json",
+    "optimizedAccess": false,
+    "schemaVersion": "1.0",
+    "interface": {
+      "input": [],
+      "output": [],
+      "inOut": [],
+      "static": [],
+      "temp": [],
+      "constant": []
+    },
+    "networks": [
+      {
+        "id": "n1",
+        "networkNumber": 1,
+        "title": "CTU PV=2",
+        "nodes": [
+          {
+            "id": "n1_cu",
+            "kind": "contact",
+            "contactType": "NO_CONTACT",
+            "operand": "%I0.0"
+          },
+          {
+            "id": "n1_cnt",
+            "kind": "counter",
+            "counterType": "CTU",
+            "instanceDb": "C1",
+            "cuCdOperand": "RLO",
+            "rLdOperand": "%I0.1",
+            "pvOperand": "2",
+            "qOperand": "%Q0.0",
+            "cvOperand": "%MD20"
+          }
+        ]
+      },
+      {
+        "id": "n2",
+        "networkNumber": 2,
+        "title": "CTD PV=2",
+        "nodes": [
+          {
+            "id": "n2_cd",
+            "kind": "contact",
+            "contactType": "NO_CONTACT",
+            "operand": "%I0.2"
+          },
+          {
+            "id": "n2_cnt",
+            "kind": "counter",
+            "counterType": "CTD",
+            "instanceDb": "C2",
+            "cuCdOperand": "RLO",
+            "rLdOperand": "%I0.3",
+            "pvOperand": "2",
+            "qOperand": "%Q0.1",
+            "cvOperand": "%MD24"
+          }
+        ]
+      },
+      {
+        "id": "n3",
+        "networkNumber": 3,
+        "title": "CTUD PV=2",
+        "nodes": [
+          {
+            "id": "n3_cu",
+            "kind": "contact",
+            "contactType": "NO_CONTACT",
+            "operand": "%I0.0"
+          },
+          {
+            "id": "n3_cnt",
+            "kind": "counter",
+            "counterType": "CTUD",
+            "instanceDb": "C3",
+            "cuCdOperand": "RLO",
+            "cdOperand": "%I0.2",
+            "rLdOperand": "%I0.1",
+            "pvOperand": "2",
+            "qOperand": "%Q0.2",
+            "cvOperand": "%MD28"
+          }
+        ]
+      },
+      {
+        "id": "n4",
+        "networkNumber": 4,
+        "title": "Read C3.QD to %Q0.3",
+        "nodes": [
+          {
+            "id": "n4_qd",
+            "kind": "contact",
+            "contactType": "NO_CONTACT",
+            "operand": "C3.QD"
+          },
+          {
+            "id": "n4_q3",
+            "kind": "coil",
+            "coilType": "OUTPUT_COIL",
+            "operand": "%Q0.3"
+          }
+        ]
+      }
+    ]
+  },
+  "rbc_base64": "UkJDMQEAAQAAAAoAlgBgAGAAAAFAABAAAAADAAAAQABgAAAAfAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAN2+eue/jkeIY20vCMuGdlkOlQbUXcJa2QaxKjYYCOfARAAAAAAFhAAAAABKAIAAABTAAAZEgEAAABaAAAmAhQAABoBEAAAAAIWEAAAAAMoAgAAAFQBABkSAQAAAVoBACYCGAAAGgEQAAAAABYQAAAAAhAAAAABAigCAAAAVQIAGRIBAAACWgIAJgIcAAAaAVkCABYZEgEAAAMa/w==",
+  "cycles": [
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "bits": {
+          "%I0.0": true,
+          "%I0.1": false,
+          "%I0.2": false,
+          "%I0.3": true
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": false,
+          "%Q0.1": false,
+          "%Q0.2": false,
+          "%Q0.3": false
+        },
+        "counters": {
+          "C1": {
+            "QU": false,
+            "CV": 1
+          },
+          "C2": {
+            "QD": false,
+            "CV": 2
+          },
+          "C3": {
+            "QU": false,
+            "QD": false,
+            "CV": 1
+          }
+        }
+      }
+    },
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "bits": {
+          "%I0.0": false,
+          "%I0.1": false,
+          "%I0.2": true,
+          "%I0.3": false
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": false,
+          "%Q0.1": false,
+          "%Q0.2": false,
+          "%Q0.3": true
+        },
+        "counters": {
+          "C1": {
+            "QU": false,
+            "CV": 1
+          },
+          "C2": {
+            "QD": false,
+            "CV": 1
+          },
+          "C3": {
+            "QU": false,
+            "QD": true,
+            "CV": 0
+          }
+        }
+      }
+    },
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "bits": {
+          "%I0.0": true,
+          "%I0.1": false,
+          "%I0.2": false,
+          "%I0.3": false
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": true,
+          "%Q0.1": false,
+          "%Q0.2": false,
+          "%Q0.3": false
+        },
+        "counters": {
+          "C1": {
+            "QU": true,
+            "CV": 2
+          },
+          "C2": {
+            "QD": false,
+            "CV": 1
+          },
+          "C3": {
+            "QU": false,
+            "QD": false,
+            "CV": 1
+          }
+        }
+      }
+    },
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "bits": {
+          "%I0.0": false,
+          "%I0.1": true,
+          "%I0.2": true,
+          "%I0.3": false
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": false,
+          "%Q0.1": true,
+          "%Q0.2": false,
+          "%Q0.3": true
+        },
+        "counters": {
+          "C1": {
+            "QU": false,
+            "CV": 0
+          },
+          "C2": {
+            "QD": true,
+            "CV": 0
+          },
+          "C3": {
+            "QU": false,
+            "QD": true,
+            "CV": 0
+          }
+        }
+      }
+    }
+  ],
+  "meta": {
+    "timerIds": {},
+    "counterIds": {
+      "C1": 0,
+      "C2": 1,
+      "C3": 2
+    },
+    "edgeIds": {},
+    "scanCycleMs": 10,
+    "watchdogMs": 150
+  }
+}

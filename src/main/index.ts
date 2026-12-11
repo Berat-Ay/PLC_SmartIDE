@@ -8,9 +8,38 @@ import { BundleFileToWrite, bundleFolderName, readImportFolder, writeBundleFiles
 import { getSecret, setSecret } from './secretStore'
 import { ProjectWatcher } from './watcher'
 import { ProjectLoadPayload } from '../shared/types/ipc'
+import { PlcTargetClient } from './plcTargetClient'
+import {
+  TargetConnectionConfig,
+  TargetControlAction,
+  TargetTelemetrySnapshot,
+  TargetTelemetryStateEvent
+} from '../shared/types/targetPlc'
 
 let mainWindow: BrowserWindow | null = null
 const projectWatcher = new ProjectWatcher()
+const plcTargetClient = new PlcTargetClient()
+
+async function resolveTargetConfig(cfg: TargetConnectionConfig): Promise<TargetConnectionConfig> {
+  if (cfg.apiKey && cfg.apiKey.trim()) {
+    return cfg
+  }
+  try {
+    const saved = await getSecret('tinkerPlcApiKey')
+    if (saved) {
+      return { ...cfg, apiKey: saved }
+    }
+  } catch {
+    // safeStorage unavailable in headless/CI environments
+  }
+  return cfg
+}
+
+function sendToMainWindow(channel: string, payload: TargetTelemetrySnapshot | TargetTelemetryStateEvent): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload)
+  }
+}
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -65,6 +94,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   projectWatcher.stopWatching()
+  plcTargetClient.disconnectTelemetry()
   if (process.platform !== 'darwin') {
     app.quit()
   }
@@ -147,3 +177,28 @@ ipcMain.handle('tia:pickImportFolder', async () => {
 
 ipcMain.handle('secrets:get', async (_, key: string) => getSecret(key))
 ipcMain.handle('secrets:set', async (_, key: string, value: string) => setSecret(key, value))
+
+ipcMain.handle('plcTarget:status', async (_, cfg: TargetConnectionConfig) => {
+  return plcTargetClient.getStatus(await resolveTargetConfig(cfg))
+})
+
+ipcMain.handle('plcTarget:deploy', async (_, cfg: TargetConnectionConfig, rbcBytes: Uint8Array) => {
+  return plcTargetClient.deploy(await resolveTargetConfig(cfg), rbcBytes)
+})
+
+ipcMain.handle('plcTarget:control', async (_, cfg: TargetConnectionConfig, action: TargetControlAction) => {
+  return plcTargetClient.control(await resolveTargetConfig(cfg), action)
+})
+
+ipcMain.handle('plcTarget:connectTelemetry', async (_, cfg: TargetConnectionConfig) => {
+  return plcTargetClient.connectTelemetry(await resolveTargetConfig(cfg), {
+    onTelemetry: (snap) => sendToMainWindow('plcTarget:telemetry', snap),
+    onState: (ev) => sendToMainWindow('plcTarget:state', ev)
+  })
+})
+
+ipcMain.handle('plcTarget:disconnectTelemetry', async () => {
+  plcTargetClient.disconnectTelemetry({
+    onState: (ev) => sendToMainWindow('plcTarget:state', ev)
+  })
+})

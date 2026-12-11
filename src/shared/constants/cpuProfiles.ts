@@ -7,7 +7,7 @@ import {
 
 export interface CpuProfile {
   id: string
-  family: 'S7-1200' | 'S7-1500'
+  family: 'S7-1200' | 'S7-1500' | 'SoftPLC'
   name: string
   orderNumber: string
   firmwareVersion: string
@@ -17,6 +17,7 @@ export interface CpuProfile {
   inputBytes: number // Process image inputs
   outputBytes: number // Process image outputs
   merkerBytes: number // Bit memory
+  singleThresholdWatchdog?: boolean
   defaultDiChannels: DigitalInputChannel[]
   defaultDqChannels: DigitalOutputChannel[]
   defaultAiChannels: AnalogInputChannel[]
@@ -385,12 +386,63 @@ export const CPU_1516_PROFILE: CpuProfile = {
   ]
 }
 
+export const CPU_TINKER_SOFTPLC_PROFILE: CpuProfile = {
+  id: 'tinker-softplc',
+  family: 'SoftPLC',
+  name: 'Rungline Tinker SoftPLC (RK3288)',
+  orderNumber: 'RUNGLINE-TB-RK3288',
+  firmwareVersion: 'V1.0',
+  workMemory: '256 KB',
+  loadMemory: '64 KB',
+  retentiveMemory: '0 KB (v2)',
+  inputBytes: 96,
+  outputBytes: 96,
+  merkerBytes: 256,
+  singleThresholdWatchdog: true,
+  defaultDiChannels: Array.from({ length: 64 }, (_, i) => ({
+    channelIndex: i,
+    address: `%I${Math.floor(i / 8)}.${i % 8}`,
+    name: i < 56 ? `Plant_DI_${i}` : `GPIO_DI_${i - 56}`,
+    filterDelay: '0.8 ms',
+    enableRisingEdgeInterrupt: false,
+    enableFallingEdgeInterrupt: false,
+    comment: i < 56 ? `Modbus Coil ${i}` : `Physical GPIO input bit ${i - 56} (%I7.${i - 56})`
+  })),
+  defaultDqChannels: Array.from({ length: 64 }, (_, i) => ({
+    channelIndex: i,
+    address: `%Q${Math.floor(i / 8)}.${i % 8}`,
+    name: i < 56 ? `Plant_DQ_${i}` : `GPIO_DQ_${i - 56}`,
+    comment: i < 56 ? `Modbus Discrete Input ${i}` : `Physical GPIO output bit ${i - 56} (%Q7.${i - 56})`
+  })),
+  defaultAiChannels: Array.from({ length: 16 }, (_, i) => ({
+    channelIndex: i,
+    address: `%IW${64 + i * 2}`,
+    name: `Plant_AI_${i}`,
+    measurementType: '0..10 V',
+    scalingNote: 'Modbus Holding Register (0..27648 Nominal)',
+    smoothing: 'None',
+    wireBreakCheck: false,
+    overflowUnderflowCheck: false,
+    triggerOb82OnFault: false,
+    comment: `Modbus Holding Register ${i}`
+  })),
+  defaultAqChannels: Array.from({ length: 16 }, (_, i) => ({
+    channelIndex: i,
+    address: `%QW${64 + i * 2}`,
+    name: `Plant_AQ_${i}`,
+    outputType: '0..10 V',
+    scalingNote: 'Modbus Input Register (0..27648 Nominal)',
+    comment: `Modbus Input Register ${i}`
+  }))
+}
+
 export const ALL_CPU_PROFILES: CpuProfile[] = [
   CPU_1212C_PROFILE,
   CPU_1214C_PROFILE,
   CPU_1215C_PROFILE,
   CPU_1511_PROFILE,
-  CPU_1516_PROFILE
+  CPU_1516_PROFILE,
+  CPU_TINKER_SOFTPLC_PROFILE
 ]
 
 /** Finds a profile from an id, a CPU name or a family label such as 'Virtual S7-1200'. */
@@ -401,6 +453,7 @@ export function getCpuProfile(target: string | undefined): CpuProfile | undefine
     (p) => p.id === lower || lower.includes(p.name.toLowerCase()) || lower.includes(p.id.replace('cpu-', ''))
   )
   if (exact) return exact
+  if (lower.includes('tinker')) return CPU_TINKER_SOFTPLC_PROFILE
   if (lower.includes('1200')) return CPU_1214C_PROFILE
   if (lower.includes('1500')) return CPU_1516_PROFILE
   return undefined

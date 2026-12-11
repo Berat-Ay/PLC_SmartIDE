@@ -9,7 +9,8 @@ import {
   Code,
   Columns,
   Flame,
-  Activity
+  Activity,
+  Server
 } from 'lucide-react'
 import { useUIStore, EditorTab } from '../../stores/useUIStore'
 
@@ -33,6 +34,8 @@ export const TabBar: React.FC<TabBarProps> = ({ currentActiveTabId, onSelectTab 
     switch (tab.type) {
       case 'hardware':
         return <Cpu className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+      case 'targetPlc':
+        return <Server className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
       case 'tagTable':
       case 'allTags':
         return <Tag className="w-3.5 h-3.5 text-cyan-400 shrink-0" />

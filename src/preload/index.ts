@@ -1,5 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { ElectronApi, FileChangeEventPayload, ProjectLoadPayload } from '../shared/types/ipc'
+import {
+  TargetConnectionConfig,
+  TargetControlAction,
+  TargetTelemetrySnapshot,
+  TargetTelemetryStateEvent
+} from '../shared/types/targetPlc'
 
 const electronApi: ElectronApi = {
   selectProjectDirectory: () => ipcRenderer.invoke('dialog:selectProjectDirectory'),
@@ -15,6 +21,28 @@ const electronApi: ElectronApi = {
   pickTiaImportFolder: () => ipcRenderer.invoke('tia:pickImportFolder'),
   getSecret: (key: string) => ipcRenderer.invoke('secrets:get', key),
   setSecret: (key: string, value: string) => ipcRenderer.invoke('secrets:set', key, value),
+  targetPlcStatus: (cfg: TargetConnectionConfig) => ipcRenderer.invoke('plcTarget:status', cfg),
+  targetPlcDeploy: (cfg: TargetConnectionConfig, rbcBytes: Uint8Array) =>
+    ipcRenderer.invoke('plcTarget:deploy', cfg, rbcBytes),
+  targetPlcControl: (cfg: TargetConnectionConfig, action: TargetControlAction) =>
+    ipcRenderer.invoke('plcTarget:control', cfg, action),
+  targetPlcConnectTelemetry: (cfg: TargetConnectionConfig) =>
+    ipcRenderer.invoke('plcTarget:connectTelemetry', cfg),
+  targetPlcDisconnectTelemetry: () => ipcRenderer.invoke('plcTarget:disconnectTelemetry'),
+  onTargetPlcTelemetry: (callback: (snapshot: TargetTelemetrySnapshot) => void) => {
+    const handler = (_: unknown, snapshot: TargetTelemetrySnapshot) => callback(snapshot)
+    ipcRenderer.on('plcTarget:telemetry', handler)
+    return () => {
+      ipcRenderer.removeListener('plcTarget:telemetry', handler)
+    }
+  },
+  onTargetPlcState: (callback: (event: TargetTelemetryStateEvent) => void) => {
+    const handler = (_: unknown, event: TargetTelemetryStateEvent) => callback(event)
+    ipcRenderer.on('plcTarget:state', handler)
+    return () => {
+      ipcRenderer.removeListener('plcTarget:state', handler)
+    }
+  },
   onFileChanged: (callback: (payload: FileChangeEventPayload) => void) => {
     const handler = (_: unknown, payload: FileChangeEventPayload) => callback(payload)
     ipcRenderer.on('project:fileChanged', handler)

@@ -1,0 +1,163 @@
+{
+  "name": "05_math_overflow_and_div0",
+  "description": "INT ADD overflow wraps OUT and sets ENO=false; DIV by 0 preserves OUT and sets ENO=false",
+  "tags": [
+    {
+      "id": "a1",
+      "name": "InA",
+      "dataType": "INT",
+      "address": "%IW64",
+      "monitorValue": 500
+    },
+    {
+      "id": "a2",
+      "name": "InB",
+      "dataType": "INT",
+      "address": "%IW66",
+      "monitorValue": 0
+    },
+    {
+      "id": "a3",
+      "name": "AddOut",
+      "dataType": "INT",
+      "address": "%QW64",
+      "monitorValue": 500
+    },
+    {
+      "id": "a4",
+      "name": "DivOut",
+      "dataType": "INT",
+      "address": "%QW66",
+      "monitorValue": 32767
+    }
+  ],
+  "ob1": {
+    "blockType": "OB",
+    "blockNumber": 1,
+    "name": "Main",
+    "fileName": "OB1_Main.lad.json",
+    "optimizedAccess": false,
+    "schemaVersion": "1.0",
+    "interface": {
+      "input": [],
+      "output": [],
+      "inOut": [],
+      "static": [],
+      "temp": [],
+      "constant": []
+    },
+    "networks": [
+      {
+        "id": "n1",
+        "networkNumber": 1,
+        "title": "INT ADD with ENO",
+        "nodes": [
+          {
+            "id": "n1_add",
+            "kind": "math",
+            "boxType": "ADD",
+            "in1": "InA",
+            "in2": "InB",
+            "out": "AddOut",
+            "dataType": "INT"
+          },
+          {
+            "id": "n1_eno",
+            "kind": "coil",
+            "coilType": "OUTPUT_COIL",
+            "operand": "%Q0.0"
+          }
+        ]
+      },
+      {
+        "id": "n2",
+        "networkNumber": 2,
+        "title": "INT DIV with ENO and OUT preservation on DIV/0",
+        "nodes": [
+          {
+            "id": "n2_div",
+            "kind": "math",
+            "boxType": "DIV",
+            "in1": "InA",
+            "in2": "InB",
+            "out": "DivOut",
+            "dataType": "INT"
+          },
+          {
+            "id": "n2_eno",
+            "kind": "coil",
+            "coilType": "OUTPUT_COIL",
+            "operand": "%Q0.1"
+          }
+        ]
+      }
+    ]
+  },
+  "rbc_base64": "UkJDMQEAAQAAAAoAlgBgAGAAAAFAABAAAAAAAAAAQABgAAAARwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANW1Wi5kTnLJzOJjvqs60rdvmtz/jr4eULp2XxYBmWkYAWEVACAAQAAAIABCAABAEB0kAUAAAGABAAIZEgEAAAAaAWEZACAAQAAAIABCAABDEGEJACQBQgAAAWACABoCGRIBAAABGv8=",
+  "cycles": [
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "words": {
+          "%IW64": 100,
+          "%IW66": 4
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": true,
+          "%Q0.1": true
+        },
+        "words": {
+          "%QW64": 104,
+          "%QW66": 25
+        }
+      }
+    },
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "words": {
+          "%IW64": 32767,
+          "%IW66": 1
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": false,
+          "%Q0.1": true
+        },
+        "words": {
+          "%QW64": 32768,
+          "%QW66": 32767
+        }
+      }
+    },
+    {
+      "dt_ms": 10,
+      "inputs": {
+        "words": {
+          "%IW64": 500,
+          "%IW66": 0
+        }
+      },
+      "expect": {
+        "bits": {
+          "%Q0.0": true,
+          "%Q0.1": false
+        },
+        "words": {
+          "%QW64": 500,
+          "%QW66": 32767
+        }
+      }
+    }
+  ],
+  "meta": {
+    "timerIds": {},
+    "counterIds": {},
+    "edgeIds": {},
+    "scanCycleMs": 10,
+    "watchdogMs": 150
+  }
+}

@@ -416,51 +416,111 @@ export class LadderEvaluator {
           return false
         }
 
+        const evalNum = (expr: string | undefined, fallback: number): number => {
+          if (expr === undefined || expr.trim() === '') return fallback
+          const n = Number(SclInterpreter.evaluateExpression(expr, context))
+          return Number.isNaN(n) ? fallback : n
+        }
+
         if (m.boxType === 'NORM_X') {
-          const min = Number(SclInterpreter.evaluateExpression(m.min || '0', context)) || 0
-          const max = Number(SclInterpreter.evaluateExpression(m.max || m.in2 || '27648', context)) || 27648
-          const val = Number(SclInterpreter.evaluateExpression(m.value || m.in1 || '0', context)) || 0
-          const norm = max !== min ? (val - min) / (max - min) : 0
+          const min = evalNum(m.min, 0)
+          const max = evalNum(m.max || m.in2, 27648)
+          const val = evalNum(m.value || m.in1, 0)
+          const norm = max !== min ? (val - min) / (max - min) : NaN
+          if (!Number.isFinite(norm)) {
+            results[m.id] = {
+              powered: false,
+              liveValues: { in: val, out: 'ERR' }
+            }
+            return false
+          }
           if (m.out) this.writeOperand(m.out, norm, context)
           results[m.id] = {
             powered: true,
             liveValues: { in: val, out: Math.round(norm * 1000) / 1000 }
           }
+          return true
         } else if (m.boxType === 'SCALE_X') {
-          const min = Number(SclInterpreter.evaluateExpression(m.min || '0', context)) || 0
-          const max = Number(SclInterpreter.evaluateExpression(m.max || m.in2 || '10', context)) || 10
-          const val = Number(SclInterpreter.evaluateExpression(m.value || m.in1 || '0', context)) || 0
+          const min = evalNum(m.min, 0)
+          const max = evalNum(m.max || m.in2, 10)
+          const val = evalNum(m.value || m.in1, 0)
           const scaled = min + val * (max - min)
+          if (!Number.isFinite(scaled)) {
+            results[m.id] = {
+              powered: false,
+              liveValues: { in: Math.round(val * 1000) / 1000, out: 'ERR' }
+            }
+            return false
+          }
           if (m.out) this.writeOperand(m.out, scaled, context)
           results[m.id] = {
             powered: true,
             liveValues: { in: Math.round(val * 1000) / 1000, out: Math.round(scaled * 100) / 100 }
           }
+          return true
         } else if (m.boxType === 'MOVE') {
           const val = SclInterpreter.evaluateExpression(m.in1 || '0', context)
           if (m.out) this.writeOperand(m.out, val, context)
           results[m.id] = { powered: true, liveValues: { val: String(val) } }
+          return true
         } else {
-          const in1 = Number(SclInterpreter.evaluateExpression(m.in1 || '0', context)) || 0
-          const in2 = Number(SclInterpreter.evaluateExpression(m.in2 || '0', context)) || 0
+          const in1 = evalNum(m.in1, 0)
+          const in2 = evalNum(m.in2, 0)
+          const outType = m.out ? context.typeOf?.(m.out.replace(/"/g, ''), m.out.trim().startsWith('"'))?.toUpperCase() : undefined
+          const effType = (m.dataType || outType || '').toUpperCase()
+          const isInt16 = ['INT', 'UINT', 'WORD', 'SINT', 'USINT', 'BYTE'].includes(effType)
+          const isInt32 = ['DINT', 'UDINT', 'DWORD', 'TIME'].includes(effType)
+          const isInt = isInt16 || isInt32
+
+          let raw = 0
           let outVal = 0
-          if (m.boxType === 'ADD') outVal = in1 + in2
-          else if (m.boxType === 'SUB') outVal = in1 - in2
-          else if (m.boxType === 'MUL') outVal = in1 * in2
-          else if (m.boxType === 'DIV') {
-            const outType = m.out ? context.typeOf?.(m.out.replace(/"/g, ''), m.out.trim().startsWith('"'))?.toUpperCase() : undefined
-            const isRealOut = !outType || outType === 'REAL' || outType === 'LREAL'
-            outVal = in2 !== 0 ? (isRealOut ? in1 / in2 : Math.trunc(in1 / in2)) : 0
+          let eno = true
+
+          if (m.boxType === 'DIV') {
+            if (isInt) {
+              const a = Math.trunc(in1)
+              const b = Math.trunc(in2)
+              if (b === 0 || (a === -2147483648 && b === -1)) {
+                results[m.id] = { powered: false, liveValues: { in1, in2, out: 'ERR' } }
+                return false
+              }
+              raw = Math.trunc(a / b)
+            } else {
+              raw = in2 !== 0 ? in1 / in2 : NaN
+              if (!Number.isFinite(raw)) {
+                results[m.id] = { powered: false, liveValues: { in1, in2, out: 'ERR' } }
+                return false
+              }
+            }
+          } else {
+            const a = isInt ? Math.trunc(in1) : in1
+            const b = isInt ? Math.trunc(in2) : in2
+            if (m.boxType === 'ADD') raw = a + b
+            else if (m.boxType === 'SUB') raw = a - b
+            else if (m.boxType === 'MUL') raw = a * b
+          }
+
+          if (isInt16) {
+            eno = raw >= -32768 && raw <= 32767
+            outVal = (Math.trunc(raw) << 16) >> 16
+          } else if (isInt32) {
+            eno = raw >= -2147483648 && raw <= 2147483647
+            outVal = Math.trunc(raw) | 0
+          } else {
+            if (!Number.isFinite(raw)) {
+              results[m.id] = { powered: false, liveValues: { in1, in2, out: 'ERR' } }
+              return false
+            }
+            outVal = raw
           }
 
           if (m.out) this.writeOperand(m.out, outVal, context)
           results[m.id] = {
-            powered: true,
+            powered: eno,
             liveValues: { in1, in2, out: Math.round(outVal * 100) / 100 }
           }
+          return eno
         }
-
-        return true
       }
     }
 

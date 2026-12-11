@@ -3,7 +3,7 @@ import { app, safeStorage } from 'electron'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 
-const ALLOWED_KEYS = new Set(['geminiApiKey', 'openaiApiKey'])
+const ALLOWED_KEYS = new Set(['geminiApiKey', 'openaiApiKey', 'tinkerPlcApiKey'])
 
 function storePath(): string {
   return path.join(app.getPath('userData'), 'secrets.json')

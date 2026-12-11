@@ -13,7 +13,8 @@ import {
   Code,
   Database,
   Trash2,
-  Edit3
+  Edit3,
+  Server
 } from 'lucide-react'
 import { useUIStore } from '../../stores/useUIStore'
 import { useTagStore } from '../../stores/useTagStore'
@@ -78,6 +79,14 @@ export const ProjectTree: React.FC = () => {
       id: 'tab_hardware_config',
       title: 'Device Configuration',
       type: 'hardware'
+    })
+  }
+
+  const handleOpenTargetPlc = () => {
+    openTab({
+      id: 'tab_target_plc',
+      title: 'Target PLC (Tinker Board)',
+      type: 'targetPlc'
     })
   }
 
@@ -178,6 +187,21 @@ export const ProjectTree: React.FC = () => {
             <div className="font-medium truncate">Device Configuration</div>
             <div className="truncate text-[10px] text-industrial-400 group-hover:text-industrial-300 font-mono" title={config.general.cpuName}>
               {config.general.cpuName}
+            </div>
+          </div>
+        </div>
+
+        {/* 1b. Target PLC (Tinker Board) */}
+        <div
+          data-testid="tree-target-plc"
+          onClick={handleOpenTargetPlc}
+          className="flex items-center gap-2 px-2 py-1.5 rounded-none cursor-pointer text-industrial-200 hover:text-white hover:bg-industrial-800 transition-colors group"
+        >
+          <Server className="w-4 h-4 text-emerald-400 shrink-0" />
+          <div className="min-w-0">
+            <div className="font-medium truncate">Target PLC (Tinker Board)</div>
+            <div className="truncate text-[10px] text-industrial-400 group-hover:text-industrial-300 font-mono">
+              .rbc Deploy &amp; Telemetry
             </div>
           </div>
         </div>

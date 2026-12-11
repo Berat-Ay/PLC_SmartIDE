@@ -17,6 +17,7 @@ import { TagTableEditor } from './editors/TagTableEditor'
 import { DataBlockEditor } from './editors/DataBlockEditor'
 import { UdtEditor } from './editors/UdtEditor'
 import { HardwareConfigEditor } from './editors/HardwareConfigEditor'
+import { TargetPlcPanel } from '../hardware/TargetPlcPanel'
 import { BlockCodeEditor } from './editors/BlockCodeEditor'
 import { VirtualIORackPanel } from '../simulation/VirtualIORackPanel'
 import { TraceOscilloscope } from '../simulation/TraceOscilloscope'
@@ -40,6 +41,8 @@ export const EditorWorkspace: React.FC = () => {
     switch (tab.type) {
       case 'hardware':
         return <HardwareConfigEditor />
+      case 'targetPlc':
+        return <TargetPlcPanel />
       case 'tagTable':
         return <TagTableEditor tableId={tab.targetId} />
       case 'allTags':

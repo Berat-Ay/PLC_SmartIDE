@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export type TabType = 'hardware' | 'tagTable' | 'allTags' | 'db' | 'udt' | 'lad' | 'scl' | 'simulation' | 'trace'
+export type TabType = 'hardware' | 'targetPlc' | 'tagTable' | 'allTags' | 'db' | 'udt' | 'lad' | 'scl' | 'simulation' | 'trace'
 
 export interface EditorTab {
   id: string
