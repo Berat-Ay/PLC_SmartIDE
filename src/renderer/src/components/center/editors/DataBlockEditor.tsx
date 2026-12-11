@@ -1,27 +1,44 @@
-import React from 'react'
-import { Plus, Trash2, Database, Shield, Lock, Layers } from 'lucide-react'
+import React, { useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { Plus, Trash2, Database, Layers } from 'lucide-react'
 import { useBlockStore } from '../../../stores/useBlockStore'
 import { useProjectStore } from '../../../stores/useProjectStore'
 import { useRuntimeStore } from '../../../stores/useRuntimeStore'
 import { BlockVariable } from '@shared/types/blocks'
+import { getOnlineValuePlaceholder, parseOnlineValue } from '@shared/s7/onlineValueParser'
+import { PromptModal } from '../../common/PromptModal'
 
 interface DataBlockEditorProps {
   fileName: string
 }
 
 export const DataBlockEditor: React.FC<DataBlockEditorProps> = ({ fileName }) => {
-  const {
-    dataBlocks,
-    udts,
-    toggleDbOptimizedAccess,
-    addDbVariable,
-    updateDbVariable,
-    deleteDbVariable
-  } = useBlockStore()
-  const { markDirty } = useProjectStore()
-  const { isMonitoring, engine, forceValue } = useRuntimeStore()
-
-  const db = dataBlocks.find((d) => d.fileName === fileName)
+  const [modifyTarget, setModifyTarget] = useState<{
+    variable: BlockVariable
+    sym: string
+    currentValue: string
+  } | null>(null)
+  const db = useBlockStore((s) => s.dataBlocks.find((d) => d.fileName === fileName))
+  const udts = useBlockStore((s) => s.udts)
+  const { toggleDbOptimizedAccess, addDbVariable, updateDbVariable, deleteDbVariable } = useBlockStore(
+    useShallow((s) => ({
+      toggleDbOptimizedAccess: s.toggleDbOptimizedAccess,
+      addDbVariable: s.addDbVariable,
+      updateDbVariable: s.updateDbVariable,
+      deleteDbVariable: s.deleteDbVariable
+    }))
+  )
+  const markDirty = useProjectStore((s) => s.markDirty)
+  const { isMonitoring, engine, forceValue, currentSnapshot, forceOverrides } = useRuntimeStore(
+    useShallow((s) => ({
+      isMonitoring: s.isMonitoring,
+      engine: s.engine,
+      forceValue: s.forceValue,
+      currentSnapshot: s.currentSnapshot,
+      forceOverrides: s.forceOverrides
+    }))
+  )
+  void currentSnapshot
 
   if (!db) {
     return (
@@ -197,6 +214,12 @@ export const DataBlockEditor: React.FC<DataBlockEditorProps> = ({ fileName }) =>
                           ))}
                         </optgroup>
                       )}
+                      {!['BOOL', 'BYTE', 'WORD', 'DWORD', 'INT', 'DINT', 'REAL', 'TIME', 'STRING'].includes(v.dataType) &&
+                        !udts.some((u) => u.name === v.dataType) && (
+                          <optgroup label="Custom / Complex" className="bg-industrial-950 text-amber-300">
+                            <option value={v.dataType}>{v.dataType}</option>
+                          </optgroup>
+                        )}
                     </select>
                   </td>
 
@@ -225,9 +248,18 @@ export const DataBlockEditor: React.FC<DataBlockEditorProps> = ({ fileName }) =>
                     const sym = `${db.name}.${v.name}`
                     const liveVal = engine.getVariable(sym) ?? engine.getVariable(`DB${db.blockNumber}.${v.name}`) ?? v.defaultValue
                     const isBool = v.dataType === 'BOOL'
+                    const isForced = forceOverrides.has(sym) || forceOverrides.has(sym.toUpperCase())
                     return (
                       <td className="py-1 px-3 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5 font-mono text-[11px] whitespace-nowrap">
+                        <div className="flex items-center gap-1 font-mono text-[11px] whitespace-nowrap">
+                          {isForced && (
+                            <span
+                              title="Forced over PLC logic"
+                              className="px-1 py-0.5 bg-amber-950 text-amber-300 border border-amber-700 text-[9px] font-bold rounded-none"
+                            >
+                              F
+                            </span>
+                          )}
                           <span
                             className={`px-1.5 py-0.5 rounded font-bold ${
                               isBool
@@ -246,18 +278,30 @@ export const DataBlockEditor: React.FC<DataBlockEditorProps> = ({ fileName }) =>
                                 const b = !(liveVal === true || liveVal === 'TRUE')
                                 forceValue(sym, b, true)
                               } else {
-                                const next = prompt(`Modify value for ${sym}:`, String(liveVal ?? 0))
-                                if (next !== null) {
-                                  const parsed = v.dataType === 'REAL' ? parseFloat(next) : parseInt(next, 10)
-                                  forceValue(sym, isNaN(parsed) ? next : parsed, true)
-                                }
+                                setModifyTarget({
+                                  variable: v,
+                                  sym,
+                                  currentValue: String(liveVal ?? '')
+                                })
                               }
                             }}
                             title="Modify DB variable online"
-                            className="px-1.5 py-0.5 rounded bg-industrial-800 hover:bg-industrial-700 text-industrial-300 hover:text-white text-[9px] border border-industrial-700 font-sans cursor-pointer whitespace-nowrap"
+                            className="px-1.5 py-0.5 rounded-none bg-industrial-800 hover:bg-industrial-700 text-industrial-300 hover:text-white text-[9px] border border-industrial-700 font-sans cursor-pointer whitespace-nowrap"
                           >
                             Modify
                           </button>
+                          {isForced && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                forceValue(sym, undefined, false)
+                              }}
+                              title="Release DB force override"
+                              className="px-1.5 py-0.5 rounded-none bg-amber-950 hover:bg-amber-900 text-amber-300 border border-amber-700 text-[9px] font-sans cursor-pointer whitespace-nowrap"
+                            >
+                              Unforce
+                            </button>
+                          )}
                         </div>
                       </td>
                     )
@@ -311,6 +355,28 @@ export const DataBlockEditor: React.FC<DataBlockEditorProps> = ({ fileName }) =>
           </tbody>
         </table>
       </div>
+
+      <PromptModal
+        isOpen={modifyTarget !== null}
+        title={modifyTarget ? `Modify DB Value: ${modifyTarget.sym}` : 'Modify DB Value'}
+        label={modifyTarget ? `New ${modifyTarget.variable.dataType} value` : undefined}
+        initialValue={modifyTarget?.currentValue ?? ''}
+        placeholder={modifyTarget ? getOnlineValuePlaceholder(modifyTarget.variable.dataType) : undefined}
+        confirmLabel="Apply Value"
+        validate={(val) => {
+          if (!modifyTarget) return null
+          const res = parseOnlineValue(val, modifyTarget.variable.dataType)
+          return res.ok ? null : res.error
+        }}
+        onCancel={() => setModifyTarget(null)}
+        onConfirm={(val) => {
+          if (!modifyTarget) return
+          const res = parseOnlineValue(val, modifyTarget.variable.dataType)
+          if (!res.ok) return
+          forceValue(modifyTarget.sym, res.value, true)
+          setModifyTarget(null)
+        }}
+      />
     </div>
   )
 }

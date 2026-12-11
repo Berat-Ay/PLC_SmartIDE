@@ -1,20 +1,34 @@
 import { create } from 'zustand'
 import { TagTable, TagDefinition, TagMemoryCollision } from '@shared/types/tags'
 import { DiagnosticMessage } from '@shared/types/diagnostics'
+import { CpuConfig } from '@shared/types/hardware'
+import { getDefaultCpuConfig } from '@shared/constants/hardwareDefaults'
 import { MemoryOverlapEngine } from '../services/MemoryOverlapEngine'
-import { useHardwareStore } from './useHardwareStore'
-import { useCrossRefStore } from './useCrossRefStore'
+import { generateId } from '../utils/id'
+
+interface TagStoreHooks {
+  getCpuConfig?: () => CpuConfig
+  onSelectTagName?: (name: string) => void
+}
+
+const tagStoreHooks: TagStoreHooks = {}
+
+export function registerTagStoreHooks(hooks: TagStoreHooks): void {
+  Object.assign(tagStoreHooks, hooks)
+}
+
+function getCpuConfig(): CpuConfig {
+  return tagStoreHooks.getCpuConfig ? tagStoreHooks.getCpuConfig() : getDefaultCpuConfig()
+}
 
 interface TagStoreState {
   tagTables: TagTable[]
-  activeTableId: string | null
   selectedTagId: string | null
   collisions: Map<string, TagMemoryCollision>
   diagnostics: DiagnosticMessage[]
   totalCollisions: number
 
   setTagTables: (tables: TagTable[]) => void
-  setActiveTableId: (id: string | null) => void
   selectTag: (tagId: string | null) => void
   addTag: (tableId: string, initial?: Partial<TagDefinition>) => TagDefinition
   updateTag: (tableId: string, tagId: string, updates: Partial<TagDefinition>) => void
@@ -25,26 +39,19 @@ interface TagStoreState {
   autoAssignSafeAddress: (tagId: string) => void
   resolveAllOverlaps: () => void
   recalculateCollisions: () => void
-  getNextSafeAddressForNewTag: (area?: 'I' | 'Q' | 'M', dataType?: string) => string
 }
 
 export const useTagStore = create<TagStoreState>((set, get) => ({
   tagTables: [],
-  activeTableId: null,
   selectedTagId: null,
   collisions: new Map(),
   diagnostics: [],
   totalCollisions: 0,
 
   setTagTables: (tagTables) => {
-    set({
-      tagTables,
-      activeTableId: tagTables.length > 0 ? tagTables[0].id : null
-    })
+    set({ tagTables })
     get().recalculateCollisions()
   },
-
-  setActiveTableId: (activeTableId) => set({ activeTableId }),
 
   selectTag: (selectedTagId) => {
     set({ selectedTagId })
@@ -54,29 +61,23 @@ export const useTagStore = create<TagStoreState>((set, get) => ({
       for (const t of tables) {
         const found = t.tags.find((tag) => tag.id === selectedTagId)
         if (found) {
-          useCrossRefStore.getState().setQuery(found.name)
+          tagStoreHooks.onSelectTagName?.(found.name)
           break
         }
       }
     }
   },
 
-  getNextSafeAddressForNewTag: (area = 'M', dataType = 'BOOL') => {
-    const { tagTables } = get()
-    const cpuConfig = useHardwareStore.getState().config
-    return MemoryOverlapEngine.findNextSafeAddress(area, dataType, tagTables, cpuConfig)
-  },
-
   addTag: (tableId, initial) => {
     const { tagTables } = get()
-    const cpuConfig = useHardwareStore.getState().config
+    const cpuConfig = getCpuConfig()
 
     const area = (initial?.address?.startsWith('%I') ? 'I' : initial?.address?.startsWith('%Q') ? 'Q' : 'M') as 'I' | 'Q' | 'M'
     const dataType = initial?.dataType || 'BOOL'
     const safeAddr = initial?.address || MemoryOverlapEngine.findNextSafeAddress(area, dataType, tagTables, cpuConfig)
 
     const newTag: TagDefinition = {
-      id: `tag_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      id: generateId('tag'),
       name: initial?.name || `Tag_${Math.floor(Math.random() * 900 + 100)}`,
       dataType,
       address: safeAddr,
@@ -107,7 +108,6 @@ export const useTagStore = create<TagStoreState>((set, get) => ({
 
     set({ tagTables: updatedTables })
     get().recalculateCollisions()
-    useCrossRefStore.getState().reindex()
     return newTag
   },
 
@@ -125,7 +125,6 @@ export const useTagStore = create<TagStoreState>((set, get) => ({
 
     set({ tagTables: updatedTables })
     get().recalculateCollisions()
-    useCrossRefStore.getState().reindex()
   },
 
   deleteTag: (tableId, tagId) => {
@@ -142,22 +141,18 @@ export const useTagStore = create<TagStoreState>((set, get) => ({
 
     set({ tagTables: updatedTables })
     get().recalculateCollisions()
-    useCrossRefStore.getState().reindex()
   },
 
   createTagTable: (name) => {
     const cleanName = name.replace(/\.tags\.json$/i, '')
     const newTable: TagTable = {
-      id: `table_${Date.now()}`,
+      id: generateId('table'),
       name: cleanName,
       fileName: `${cleanName}.tags.json`,
       tags: []
     }
 
-    set((state) => ({
-      tagTables: [...state.tagTables, newTable],
-      activeTableId: newTable.id
-    }))
+    set((state) => ({ tagTables: [...state.tagTables, newTable] }))
 
     return newTable
   },
@@ -173,20 +168,13 @@ export const useTagStore = create<TagStoreState>((set, get) => ({
   },
 
   deleteTagTable: (tableId) => {
-    set((state) => {
-      const remaining = state.tagTables.filter((t) => t.id !== tableId)
-      return {
-        tagTables: remaining,
-        activeTableId: remaining.length > 0 ? remaining[0].id : null
-      }
-    })
+    set((state) => ({ tagTables: state.tagTables.filter((t) => t.id !== tableId) }))
     get().recalculateCollisions()
-    useCrossRefStore.getState().reindex()
   },
 
   autoAssignSafeAddress: (tagId) => {
     const { tagTables } = get()
-    const cpuConfig = useHardwareStore.getState().config
+    const cpuConfig = getCpuConfig()
 
     // Find the tag by id or by name (in case a name was passed)
     let targetTableId: string | null = null
@@ -217,7 +205,7 @@ export const useTagStore = create<TagStoreState>((set, get) => ({
 
   resolveAllOverlaps: () => {
     const { tagTables, collisions } = get()
-    const cpuConfig = useHardwareStore.getState().config
+    const cpuConfig = getCpuConfig()
 
     if (collisions.size === 0) return
 
@@ -267,12 +255,11 @@ export const useTagStore = create<TagStoreState>((set, get) => ({
 
     set({ tagTables: currentTables })
     get().recalculateCollisions()
-    useCrossRefStore.getState().reindex()
   },
 
   recalculateCollisions: () => {
     const { tagTables } = get()
-    const cpuConfig = useHardwareStore.getState().config
+    const cpuConfig = getCpuConfig()
     const analysis = MemoryOverlapEngine.analyzeCollisions(tagTables, cpuConfig)
 
     set({

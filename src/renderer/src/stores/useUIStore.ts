@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+import type { AcceptanceSummary } from '../services/scenarios/ScenarioAcceptance'
+import { generateId } from '../utils/id'
 
 export type TabType = 'hardware' | 'targetPlc' | 'tagTable' | 'allTags' | 'db' | 'udt' | 'lad' | 'scl' | 'simulation' | 'trace'
 
@@ -21,6 +23,8 @@ export interface AgentChatMessage {
   rawJson?: string
   isError?: boolean
   errorDetails?: string
+  /** The acceptance result of a built-in scenario, when the request was one */
+  acceptanceReport?: AcceptanceSummary
 }
 
 interface UIStoreState {
@@ -58,7 +62,7 @@ interface UIStoreState {
   agentMode: 'auto-apply' | 'diff-view'
   agentTier: 'fast-flash' | 'deep-pro'
   agentMessages: AgentChatMessage[]
-  activePrompt: string
+  pendingCoilDiagnostic: { operand: string; networkNumber: number } | null
 
   // Actions
   setCanvasZoom: (zoom: number) => void
@@ -66,18 +70,16 @@ interface UIStoreState {
   setDebugLogModalOpen: (open: boolean) => void
   openTab: (tab: EditorTab) => void
   closeTab: (tabId: string) => void
+  updateTabTitle: (type: TabType, targetId: string, title: string) => void
   setTabs: (tabs: EditorTab[]) => void
   setActiveTab: (tabId: string | null) => void
-  setSplitTab: (tabId: string | null) => void
   toggleSplitView: () => void
   setPortalViewOpen: (open: boolean) => void
   setBottomActiveTab: (tab: 'compile' | 'crossref' | 'memoryMap' | 'trace') => void
   toggleLeftDock: () => void
   toggleRightDock: () => void
   toggleBottomDock: () => void
-  setLeftDockCollapsed: (c: boolean) => void
   setRightDockCollapsed: (c: boolean) => void
-  setBottomDockCollapsed: (c: boolean) => void
   setLeftDockWidth: (w: number) => void
   setRightDockWidth: (w: number) => void
   setRightActiveTab: (tab: 'instructions' | 'agent') => void
@@ -85,13 +87,13 @@ interface UIStoreState {
   setAddBlockModalOpen: (open: boolean) => void
   setAgentMode: (mode: 'auto-apply' | 'diff-view') => void
   setAgentTier: (tier: 'fast-flash' | 'deep-pro') => void
+  setPendingCoilDiagnostic: (req: { operand: string; networkNumber: number } | null) => void
   sendAgentMessage: (
     text: string,
     sender?: 'user' | 'agent',
     ragRulesConsulted?: string[],
-    rawTrace?: { snippet?: string; rawJson?: string; isError?: boolean; errorDetails?: string }
+    rawTrace?: { snippet?: string; rawJson?: string; isError?: boolean; errorDetails?: string; acceptanceReport?: AcceptanceSummary }
   ) => void
-  clearAgentMessages: () => void
 }
 
 export const useUIStore = create<UIStoreState>((set, get) => ({
@@ -122,6 +124,7 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
 
   agentMode: 'auto-apply',
   agentTier: 'fast-flash',
+  pendingCoilDiagnostic: null,
   agentMessages: [
     {
       id: 'msg_welcome',
@@ -131,7 +134,6 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
       tier: 'fast-flash'
     }
   ],
-  activePrompt: '',
 
   openTab: (tab) => {
     const { tabs } = get()
@@ -169,13 +171,20 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
     })
   },
 
-  setActiveTab: (activeTabId) => set({ activeTabId }),
+  updateTabTitle: (type, targetId, title) =>
+    set((state) => ({
+      tabs: state.tabs.map((t) =>
+        t.type === type && t.targetId === targetId ? { ...t, title } : t
+      )
+    })),
 
-  setSplitTab: (splitTabId) => {
-    set({
-      splitTabId,
-      isSplitView: splitTabId !== null
-    })
+  setActiveTab: (activeTabId) => {
+    const { isSplitView, splitTabId, activeTabId: prevActive } = get()
+    if (isSplitView && activeTabId && splitTabId === activeTabId) {
+      set({ activeTabId, splitTabId: prevActive && prevActive !== activeTabId ? prevActive : null, isSplitView: Boolean(prevActive && prevActive !== activeTabId) })
+      return
+    }
+    set({ activeTabId })
   },
 
   toggleSplitView: () => {
@@ -201,9 +210,7 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
   toggleLeftDock: () => set((s) => ({ leftDockCollapsed: !s.leftDockCollapsed })),
   toggleRightDock: () => set((s) => ({ rightDockCollapsed: !s.rightDockCollapsed })),
   toggleBottomDock: () => set((s) => ({ bottomDockCollapsed: !s.bottomDockCollapsed })),
-  setLeftDockCollapsed: (leftDockCollapsed) => set({ leftDockCollapsed }),
   setRightDockCollapsed: (rightDockCollapsed) => set({ rightDockCollapsed }),
-  setBottomDockCollapsed: (bottomDockCollapsed) => set({ bottomDockCollapsed }),
   setLeftDockWidth: (leftDockWidth) => set({ leftDockWidth }),
   setRightDockWidth: (rightDockWidth) => set({ rightDockWidth }),
   setRightActiveTab: (rightActiveTab) => set({ rightActiveTab }),
@@ -213,16 +220,17 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
 
   setAgentMode: (agentMode) => set({ agentMode }),
   setAgentTier: (agentTier) => set({ agentTier }),
+  setPendingCoilDiagnostic: (pendingCoilDiagnostic) => set({ pendingCoilDiagnostic }),
 
   sendAgentMessage: (
     text,
     sender = 'user',
     ragRulesConsulted,
-    rawTrace?: { snippet?: string; rawJson?: string; isError?: boolean; errorDetails?: string }
+    rawTrace?: { snippet?: string; rawJson?: string; isError?: boolean; errorDetails?: string; acceptanceReport?: AcceptanceSummary }
   ) => {
     if (!text || !text.trim()) return
     const msg: AgentChatMessage = {
-      id: `msg_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      id: generateId('msg'),
       sender,
       text: text.trim(),
       timestamp: Date.now(),
@@ -231,15 +239,12 @@ export const useUIStore = create<UIStoreState>((set, get) => ({
       rawTraceSnippet: rawTrace?.snippet,
       rawJson: rawTrace?.rawJson,
       isError: rawTrace?.isError,
-      errorDetails: rawTrace?.errorDetails
+      errorDetails: rawTrace?.errorDetails,
+      acceptanceReport: rawTrace?.acceptanceReport
     }
 
     set((state) => ({
       agentMessages: [...state.agentMessages, msg]
     }))
-  },
-
-  clearAgentMessages: () => {
-    set({ agentMessages: [] })
   }
 }))

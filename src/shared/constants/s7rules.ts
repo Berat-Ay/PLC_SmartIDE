@@ -1,4 +1,4 @@
-import { ParsedS7Address, S7MemoryArea, S7PrimitiveType, S7_PRIMITIVE_SPECS, MemoryCoordinate } from '../types/s7types'
+import { ParsedS7Address, S7MemoryArea, MemoryCoordinate } from '../types/s7types'
 
 /**
  * Parses a Siemens S7 address (e.g., %I0.0, %MW10, %QD4, MB1, etc.)
@@ -144,7 +144,19 @@ export function getCategoryForType(dataType: string): 'BIT' | 'BYTE' | 'WORD' | 
   const upper = dataType.toUpperCase()
   if (upper === 'BOOL') return 'BIT'
   if (upper === 'BYTE' || upper === 'CHAR' || upper === 'SINT' || upper === 'USINT') return 'BYTE'
-  if (upper === 'WORD' || upper === 'INT' || upper === 'UINT') return 'WORD'
-  if (upper === 'DWORD' || upper === 'DINT' || upper === 'UDINT' || upper === 'REAL' || upper === 'TIME') return 'DWORD'
+  if (upper === 'WORD' || upper === 'INT' || upper === 'UINT' || upper === 'DATE' || upper === 'S5TIME' || upper === 'WCHAR') {
+    return 'WORD'
+  }
+  if (
+    upper === 'DWORD' ||
+    upper === 'DINT' ||
+    upper === 'UDINT' ||
+    upper === 'REAL' ||
+    upper === 'TIME' ||
+    upper === 'TOD' ||
+    upper === 'TIME_OF_DAY'
+  ) {
+    return 'DWORD'
+  }
   return 'WORD'
 }

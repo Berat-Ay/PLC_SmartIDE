@@ -13,41 +13,32 @@ import { SclExecutionContext, SclInterpreter } from './SclInterpreter'
 import { S7BinaryMemory, S7TimerState } from './S7BinaryMemory'
 import { parseS7Time } from '@shared/s7/time'
 
-export interface TimerInternalState {
-  startTime: number
-  lastTickTime: number
-  running: boolean
-  elapsed: number
-  q: boolean
-  ptVal: number
-}
-
 /**
  * Reads a timer preset: a number of ms, a TIME literal or a symbol holding a TIME.
  * An empty or unresolvable preset falls back to 10 s; the compiler reports invalid literals.
  */
 export function parseTimePresetMs(val: unknown, context?: SclExecutionContext): number {
-  if (typeof val === 'number' && !isNaN(val) && val > 0) {
+  if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
     return Math.round(val)
   }
-  if (!val) return 10000
+  if (val === undefined || val === null || val === '') return 10000
 
   const s = String(val).replace(/^["']|["']$/g, '').trim()
   if (!s) return 10000
 
   if (/^\d+$/.test(s)) {
     const parsed = parseInt(s, 10)
-    return parsed > 0 ? parsed : 10000
+    return parsed >= 0 ? parsed : 10000
   }
 
   const literal = parseS7Time(s)
-  if (literal !== null) return literal
+  if (literal !== null && literal >= 0) return literal
   if (/^(LTIME|TIME|LT|T)#/i.test(s)) return 10000
 
   if (context) {
     try {
       const evalRes = Number(SclInterpreter.evaluateExpression(s, context))
-      if (!isNaN(evalRes) && evalRes >= 0) return Math.round(evalRes)
+      if (Number.isFinite(evalRes) && evalRes >= 0) return Math.round(evalRes)
     } catch {
       // Falls through to the default preset
     }
@@ -58,12 +49,6 @@ export function parseTimePresetMs(val: unknown, context?: SclExecutionContext): 
 export function normalizeTimerKey(inst: unknown): string {
   if (!inst) return 'T1'
   return String(inst).replace(/^["']|["']$/g, '').trim().toUpperCase()
-}
-
-export interface CounterInternalState {
-  prevCu: boolean
-  cv: number
-  q: boolean
 }
 
 export interface EdgeInternalState {
@@ -114,9 +99,13 @@ export class LadderEvaluator {
 
   private static writeOperand(op: string, value: unknown, context: SclExecutionContext): void {
     const raw = op.trim()
-    // An output pin holding a literal or just its own name is not connected to anything
-    if (/^(LTIME|TIME|LT|T)#/i.test(raw) || /^(Q|ET|QU|QD|CV)$/i.test(raw)) return
-    context.setVar(raw.replace(/"/g, ''), value, raw.startsWith('"'))
+    const clean = raw.replace(/"/g, '')
+    const quoted = raw.startsWith('"')
+    // An output pin holding a literal or just its own unconnected pin name is ignored,
+    // unless the current block actually declares a local/output symbol with that name.
+    if (/^(LTIME|TIME|LT|T)#/i.test(raw)) return
+    if (/^(Q|ET|QU|QD|CV)$/i.test(clean) && !context.hasSymbol?.(clean, quoted)) return
+    context.setVar(clean, value, quoted)
   }
 
   private static instanceKey(raw: string, context: SclExecutionContext): string {
@@ -158,7 +147,7 @@ export class LadderEvaluator {
 
     if (network.nodes && Array.isArray(network.nodes)) {
       for (const node of network.nodes) {
-        currentPower = this.evaluateNode(node, currentPower, context, currentTimeMs, nodePowerStates, memory)
+        currentPower = this.evaluateNode(node, currentPower, context, currentTimeMs, nodePowerStates, network.networkNumber, memory)
       }
     }
 
@@ -183,6 +172,7 @@ export class LadderEvaluator {
         liveValues?: Record<string, string | number>
       }
     >,
+    networkNumber: number,
     memory?: S7BinaryMemory
   ): boolean {
     switch (node.kind) {
@@ -202,14 +192,25 @@ export class LadderEvaluator {
         } else if (c.contactType === 'NC_CONTACT') {
           isConducting = !isTrue
         } else if (c.contactType === 'P_TRIG' || c.contactType === 'N_TRIG') {
-          // The edge bit lives in its declared operand when there is one, as on a real CPU
-          const edgeKey = (context.instancePrefix?.() || '') + (c.edgeTag || c.address || cleanOp)
+          // The edge bit lives in its declared operand when there is one, as on a real CPU. Without one, each
+          // contact has its own memory: two edge contacts on one signal must both see its edge. The network number
+          // is part of the key because node ids repeat when networks are added to a block in separate steps
+          const ownEdge = c.id ? `N${networkNumber}:${c.id}` : c.address || cleanOp
+          const edgeKey = (context.instancePrefix?.() || '') + (c.edgeTag || ownEdge)
           const usesEdgeBit = !!c.edgeTag && !!context.hasSymbol?.(c.edgeTag)
-          const edgeState = this.edgeStates.get(edgeKey) || { prevVal: false }
-          const previous = usesEdgeBit ? !!context.getVar(c.edgeTag as string) : edgeState.prevVal
-          isConducting = c.contactType === 'P_TRIG' ? !previous && isTrue : previous && !isTrue
-          edgeState.prevVal = isTrue
-          this.edgeStates.set(edgeKey, edgeState)
+          if (memory) {
+            const memEdgeKey = `__LAD_EDGE__:${edgeKey}`
+            const memEdge = memory.edgeStates.get(memEdgeKey)
+            const previous = usesEdgeBit ? !!context.getVar(c.edgeTag as string) : memEdge ? memEdge.prevClk : false
+            isConducting = c.contactType === 'P_TRIG' ? !previous && isTrue : previous && !isTrue
+            memory.edgeStates.set(memEdgeKey, { CLK: isTrue, Q: isConducting, prevClk: isTrue })
+          } else {
+            const edgeState = this.edgeStates.get(edgeKey) || { prevVal: false }
+            const previous = usesEdgeBit ? !!context.getVar(c.edgeTag as string) : edgeState.prevVal
+            isConducting = c.contactType === 'P_TRIG' ? !previous && isTrue : previous && !isTrue
+            edgeState.prevVal = isTrue
+            this.edgeStates.set(edgeKey, edgeState)
+          }
           if (usesEdgeBit) context.setVar(c.edgeTag as string, isTrue)
         }
 
@@ -269,7 +270,7 @@ export class LadderEvaluator {
         for (const branch of p.branches) {
           let branchPower = incomingPower
           for (const subNode of branch) {
-            branchPower = this.evaluateNode(subNode, branchPower, context, currentTimeMs, results, memory)
+            branchPower = this.evaluateNode(subNode, branchPower, context, currentTimeMs, results, networkNumber, memory)
           }
           if (branchPower) {
             anyBranchPassed = true
@@ -306,12 +307,15 @@ export class LadderEvaluator {
         const ptVal = parseTimePresetMs(ptRaw, context)
 
         const mem = memory || this.fallbackMemory
+        const resetIn = t.rOperand ? !!this.readOperand(t.rOperand, context) : false
         const s7t: S7TimerState =
           t.timerType === 'TON'
             ? mem.updateTonTimer(instName, incomingPower, ptVal, currentTimeMs)
             : t.timerType === 'TOF'
               ? mem.updateTofTimer(instName, incomingPower, ptVal, currentTimeMs)
-              : mem.updateTpTimer(instName, incomingPower, ptVal, currentTimeMs)
+              : t.timerType === 'TONR'
+                ? mem.updateTonrTimer(instName, incomingPower, resetIn, ptVal, currentTimeMs)
+                : mem.updateTpTimer(instName, incomingPower, ptVal, currentTimeMs)
         const q = s7t.Q
         const etMs = Math.round(s7t.ET)
         const ptMs = Math.round(ptVal)
@@ -345,21 +349,31 @@ export class LadderEvaluator {
         const c = node as LadderCounterNode
         const instName = normalizeTimerKey(this.instanceKey(c.instanceDb || 'C1', context))
 
-        const pv = Number(this.readOperand(c.pvOperand, context)) || 10
+        const rawPv = this.readOperand(c.pvOperand, context)
+        const parsedPv = rawPv === undefined || rawPv === '' ? NaN : Number(rawPv)
+        const pv = Number.isFinite(parsedPv) ? parsedPv : 10
         const isReset = !!this.readOperand(c.rLdOperand, context)
-        const cuRlo = c.cuOperand ? !!this.readOperand(c.cuOperand, context) : incomingPower
-        const cdRlo = c.cdOperand
-          ? !!this.readOperand(c.cdOperand, context)
+        const isLoad = c.ldOperand
+          ? !!this.readOperand(c.ldOperand, context)
           : c.counterType === 'CTD'
-            ? incomingPower
+            ? isReset
             : false
+        const cuRlo = c.cuOperand ? incomingPower && !!this.readOperand(c.cuOperand, context) : incomingPower
+        const cdRlo =
+          c.counterType === 'CTD'
+            ? c.cdOperand
+              ? incomingPower && !!this.readOperand(c.cdOperand, context)
+              : incomingPower
+            : c.cdOperand
+              ? !!this.readOperand(c.cdOperand, context)
+              : false
 
         const mem = memory || this.fallbackMemory
         const s7c =
           c.counterType === 'CTUD'
-            ? mem.updateCtudCounter(instName, cuRlo, cdRlo, isReset, false, pv)
+            ? mem.updateCtudCounter(instName, cuRlo, cdRlo, isReset, isLoad, pv)
             : c.counterType === 'CTD'
-              ? mem.updateCtdCounter(instName, cdRlo, isReset, pv)
+              ? mem.updateCtdCounter(instName, cdRlo, isLoad, pv)
               : mem.updateCtuCounter(instName, cuRlo, isReset, pv)
         const { QU: qu, QD: qd, CV: cv } = s7c
         const q = c.counterType === 'CTD' ? qd : qu
@@ -372,6 +386,8 @@ export class LadderEvaluator {
           context.setVar(`${instName}.PV`, pv)
         }
         if (c.qOperand) this.writeOperand(c.qOperand, q, context)
+        if (c.quOperand) this.writeOperand(c.quOperand, qu, context)
+        if (c.qdOperand) this.writeOperand(c.qdOperand, qd, context)
         if (c.cvOperand) this.writeOperand(c.cvOperand, cv, context)
 
         results[c.id] = {
@@ -416,16 +432,18 @@ export class LadderEvaluator {
           return false
         }
 
-        const evalNum = (expr: string | undefined, fallback: number): number => {
+        const evalFiniteNumber = (expr: string | undefined, fallback: number): number => {
           if (expr === undefined || expr.trim() === '') return fallback
-          const n = Number(SclInterpreter.evaluateExpression(expr, context))
-          return Number.isNaN(n) ? fallback : n
+          const parsed = Number(SclInterpreter.evaluateExpression(expr, context))
+          return Number.isFinite(parsed) ? parsed : fallback
         }
 
         if (m.boxType === 'NORM_X') {
-          const min = evalNum(m.min, 0)
-          const max = evalNum(m.max || m.in2, 27648)
-          const val = evalNum(m.value || m.in1, 0)
+          const min = evalFiniteNumber(m.min, 0)
+          const maxExpr = m.max !== undefined && m.max.trim() !== '' ? m.max : m.in2
+          const valExpr = m.value !== undefined && m.value.trim() !== '' ? m.value : m.in1
+          const max = evalFiniteNumber(maxExpr, 27648)
+          const val = evalFiniteNumber(valExpr, 0)
           const norm = max !== min ? (val - min) / (max - min) : NaN
           if (!Number.isFinite(norm)) {
             results[m.id] = {
@@ -441,9 +459,11 @@ export class LadderEvaluator {
           }
           return true
         } else if (m.boxType === 'SCALE_X') {
-          const min = evalNum(m.min, 0)
-          const max = evalNum(m.max || m.in2, 10)
-          const val = evalNum(m.value || m.in1, 0)
+          const min = evalFiniteNumber(m.min, 0)
+          const maxExpr = m.max !== undefined && m.max.trim() !== '' ? m.max : m.in2
+          const valExpr = m.value !== undefined && m.value.trim() !== '' ? m.value : m.in1
+          const max = evalFiniteNumber(maxExpr, 10)
+          const val = evalFiniteNumber(valExpr, 0)
           const scaled = min + val * (max - min)
           if (!Number.isFinite(scaled)) {
             results[m.id] = {
@@ -464,8 +484,8 @@ export class LadderEvaluator {
           results[m.id] = { powered: true, liveValues: { val: String(val) } }
           return true
         } else {
-          const in1 = evalNum(m.in1, 0)
-          const in2 = evalNum(m.in2, 0)
+          const in1 = evalFiniteNumber(m.in1, 0)
+          const in2 = evalFiniteNumber(m.in2, 0)
           const outType = m.out ? context.typeOf?.(m.out.replace(/"/g, ''), m.out.trim().startsWith('"'))?.toUpperCase() : undefined
           const effType = (m.dataType || outType || '').toUpperCase()
           const isInt16 = ['INT', 'UINT', 'WORD', 'SINT', 'USINT', 'BYTE'].includes(effType)

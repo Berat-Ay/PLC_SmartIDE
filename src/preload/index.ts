@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { ElectronApi, FileChangeEventPayload, ProjectLoadPayload } from '../shared/types/ipc'
+import { CreateProjectRequest, ElectronApi, FileChangeEventPayload, ProjectLoadPayload } from '../shared/types/ipc'
 import {
   TargetConnectionConfig,
   TargetControlAction,
@@ -7,19 +7,24 @@ import {
   TargetTelemetryStateEvent
 } from '../shared/types/targetPlc'
 
+if (!process.contextIsolated) {
+  throw new Error('Preload requires contextIsolation: true')
+}
+
 const electronApi: ElectronApi = {
   selectProjectDirectory: () => ipcRenderer.invoke('dialog:selectProjectDirectory'),
-  createProject: (targetDir: string, name: string) => ipcRenderer.invoke('project:create', targetDir, name),
+  selectDirectory: () => ipcRenderer.invoke('dialog:selectDirectory'),
+  getDefaultProjectsRoot: () => ipcRenderer.invoke('dialog:getDefaultProjectsRoot'),
+  createProject: (options: CreateProjectRequest) => ipcRenderer.invoke('project:create', options),
   openProject: (projectDir: string) => ipcRenderer.invoke('project:open', projectDir),
   saveProjectFile: (projectDir: string, relativePath: string, content: string) =>
     ipcRenderer.invoke('project:saveFile', projectDir, relativePath, content),
   trashProjectFile: (projectDir: string, relativePath: string) =>
     ipcRenderer.invoke('project:trashFile', projectDir, relativePath),
   saveAll: (payload: ProjectLoadPayload) => ipcRenderer.invoke('project:save', payload),
-  loadDemoProject: (customDir?: string) => ipcRenderer.invoke('project:loadDemo', customDir),
   exportTiaBundle: (projectName, files) => ipcRenderer.invoke('tia:exportBundle', projectName, files),
   pickTiaImportFolder: () => ipcRenderer.invoke('tia:pickImportFolder'),
-  getSecret: (key: string) => ipcRenderer.invoke('secrets:get', key),
+  getSecretStatus: () => ipcRenderer.invoke('secrets:status'),
   setSecret: (key: string, value: string) => ipcRenderer.invoke('secrets:set', key, value),
   targetPlcStatus: (cfg: TargetConnectionConfig) => ipcRenderer.invoke('plcTarget:status', cfg),
   targetPlcDeploy: (cfg: TargetConnectionConfig, rbcBytes: Uint8Array) =>
@@ -43,6 +48,9 @@ const electronApi: ElectronApi = {
       ipcRenderer.removeListener('plcTarget:state', handler)
     }
   },
+  aiHttpRequest: (request) => ipcRenderer.invoke('ai:http', request),
+  aiHttpCancel: (id: string) => ipcRenderer.invoke('ai:httpCancel', id),
+  isTestMode: process.env.NODE_ENV === 'test',
   onFileChanged: (callback: (payload: FileChangeEventPayload) => void) => {
     const handler = (_: unknown, payload: FileChangeEventPayload) => callback(payload)
     ipcRenderer.on('project:fileChanged', handler)
@@ -52,13 +60,4 @@ const electronApi: ElectronApi = {
   }
 }
 
-if (process.contextIsolated) {
-  try {
-    contextBridge.exposeInMainWorld('electronApi', electronApi)
-  } catch (error) {
-    console.error('Failed to expose electronApi to renderer:', error)
-  }
-} else {
-  // @ts-ignore
-  window.electronApi = electronApi
-}
+contextBridge.exposeInMainWorld('electronApi', electronApi)

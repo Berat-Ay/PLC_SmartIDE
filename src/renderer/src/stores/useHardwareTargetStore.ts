@@ -140,9 +140,9 @@ export const useHardwareTargetStore = create<HardwareTargetStoreState>((set, get
 
       if (!get().initialized) {
         try {
-          const saved = await api.getSecret('tinkerPlcApiKey')
-          if (saved) {
-            set({ apiKey: saved, hasSavedKey: true })
+          const status = await api.getSecretStatus()
+          if (status.tinkerPlcApiKey) {
+            set({ hasSavedKey: true })
           }
         } catch {
           // Ignore secret store errors in environments without OS encryption

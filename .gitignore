@@ -34,3 +34,13 @@ ScreenShots/
 
 # Rust Soft-PLC build artifacts
 runtime-rs/target/
+
+# Screenshots and the report written by npm run test:gui
+artifacts/
+
+# Benchmark results and diagnostic dumps: raw model output, kept local
+bench-results/
+dumps/
+
+# Local graphify knowledge graph
+graphify-out/

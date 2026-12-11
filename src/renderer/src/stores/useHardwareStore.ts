@@ -9,8 +9,6 @@ import {
 } from '@shared/types/hardware'
 import { CpuProfile } from '@shared/constants/cpuProfiles'
 import { getDefaultCpuConfig } from '@shared/constants/hardwareDefaults'
-import { useTagStore } from './useTagStore'
-import { useCrossRefStore } from './useCrossRefStore'
 
 interface HardwareStoreState {
   config: CpuConfig
@@ -25,11 +23,9 @@ interface HardwareStoreState {
   updateAiChannel: (index: number, updates: Partial<AnalogInputChannel>) => void
   updateAqChannel: (index: number, updates: Partial<AnalogOutputChannel>) => void
   updateOb: (blockNumber: number, updates: Partial<OrganizationBlockConfig>) => void
-  addOb: (ob: OrganizationBlockConfig) => void
-  removeOb: (blockNumber: number) => void
 }
 
-export const useHardwareStore = create<HardwareStoreState>((set, get) => ({
+export const useHardwareStore = create<HardwareStoreState>((set) => ({
   config: getDefaultCpuConfig(),
 
   setConfig: (config: CpuConfig) => set({ config }),
@@ -40,6 +36,7 @@ export const useHardwareStore = create<HardwareStoreState>((set, get) => ({
         ...state.config,
         general: {
           ...state.config.general,
+          profileId: profile.id,
           cpuName: profile.name,
           targetCpu: profile.family === 'S7-1200' ? 'Virtual S7-1200' : 'Virtual S7-1500'
         },
@@ -55,8 +52,6 @@ export const useHardwareStore = create<HardwareStoreState>((set, get) => ({
         }
       }
     }))
-    useTagStore.getState().recalculateCollisions()
-    useCrossRefStore.getState().reindex()
   },
 
   updateGeneral: (updates) => {
@@ -75,9 +70,6 @@ export const useHardwareStore = create<HardwareStoreState>((set, get) => ({
         systemMemory: { enabled, byteAddress }
       }
     }))
-    // System memory changed -> re-scan overlaps & cross-references
-    useTagStore.getState().recalculateCollisions()
-    useCrossRefStore.getState().reindex()
   },
 
   updateClockMemory: (enabled, byteAddress) => {
@@ -87,9 +79,6 @@ export const useHardwareStore = create<HardwareStoreState>((set, get) => ({
         clockMemory: { enabled, byteAddress }
       }
     }))
-    // Clock memory changed -> re-scan overlaps & cross-references
-    useTagStore.getState().recalculateCollisions()
-    useCrossRefStore.getState().reindex()
   },
 
   updateDiChannel: (index, updates) => {
@@ -105,8 +94,6 @@ export const useHardwareStore = create<HardwareStoreState>((set, get) => ({
         }
       }
     })
-    useTagStore.getState().recalculateCollisions()
-    useCrossRefStore.getState().reindex()
   },
 
   updateDqChannel: (index, updates) => {
@@ -122,8 +109,6 @@ export const useHardwareStore = create<HardwareStoreState>((set, get) => ({
         }
       }
     })
-    useTagStore.getState().recalculateCollisions()
-    useCrossRefStore.getState().reindex()
   },
 
   updateAiChannel: (index, updates) => {
@@ -139,8 +124,6 @@ export const useHardwareStore = create<HardwareStoreState>((set, get) => ({
         }
       }
     })
-    useTagStore.getState().recalculateCollisions()
-    useCrossRefStore.getState().reindex()
   },
 
   updateAqChannel: (index, updates) => {
@@ -156,8 +139,6 @@ export const useHardwareStore = create<HardwareStoreState>((set, get) => ({
         }
       }
     })
-    useTagStore.getState().recalculateCollisions()
-    useCrossRefStore.getState().reindex()
   },
 
   updateOb: (blockNumber, updates) => {
@@ -167,24 +148,6 @@ export const useHardwareStore = create<HardwareStoreState>((set, get) => ({
         organizationBlocks: state.config.organizationBlocks.map((ob) =>
           ob.blockNumber === blockNumber ? { ...ob, ...updates } : ob
         )
-      }
-    }))
-  },
-
-  addOb: (ob) => {
-    set((state) => ({
-      config: {
-        ...state.config,
-        organizationBlocks: [...state.config.organizationBlocks, ob]
-      }
-    }))
-  },
-
-  removeOb: (blockNumber) => {
-    set((state) => ({
-      config: {
-        ...state.config,
-        organizationBlocks: state.config.organizationBlocks.filter((ob) => ob.blockNumber !== blockNumber)
       }
     }))
   }

@@ -1,13 +1,21 @@
-import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog, session, IpcMainInvokeEvent } from 'electron'
 import { join } from 'path'
 import * as path from 'path'
-import * as os from 'os'
 import { FileEngine } from './fileEngine'
-import { assertProjectRoot, registerProjectRoot } from './pathGuard'
+import {
+  approveCreateParent,
+  approveOpenRoot,
+  assertApprovedCreateTarget,
+  assertApprovedOpenRoot,
+  assertProjectRoot,
+  registerProjectRoot
+} from './pathGuard'
 import { BundleFileToWrite, bundleFolderName, readImportFolder, writeBundleFiles } from './tiaFiles'
-import { getSecret, setSecret } from './secretStore'
+import { getSecret, getSecretStatus, setSecret } from './secretStore'
+import { cancelAiHttpRequest, cancelAllAiHttpRequests, sendAiHttpRequest, setAiHttpSecretReader } from './aiHttp'
 import { ProjectWatcher } from './watcher'
-import { ProjectLoadPayload } from '../shared/types/ipc'
+import { installSimSandboxProtocol, registerSimSandboxScheme } from './simSandboxProtocol'
+import { AiHttpRequest, CreateProjectRequest, ProjectLoadPayload } from '../shared/types/ipc'
 import { PlcTargetClient } from './plcTargetClient'
 import {
   TargetConnectionConfig,
@@ -15,6 +23,8 @@ import {
   TargetTelemetrySnapshot,
   TargetTelemetryStateEvent
 } from '../shared/types/targetPlc'
+
+registerSimSandboxScheme()
 
 let mainWindow: BrowserWindow | null = null
 const projectWatcher = new ProjectWatcher()
@@ -41,6 +51,39 @@ function sendToMainWindow(channel: string, payload: TargetTelemetrySnapshot | Ta
   }
 }
 
+function assertSender(event: IpcMainInvokeEvent): void {
+  if (!mainWindow || mainWindow.isDestroyed() || event.senderFrame !== mainWindow.webContents.mainFrame) {
+    throw new Error('Unauthorized IPC sender frame')
+  }
+}
+
+function assertNonEmptyString(val: unknown, name: string): string {
+  if (typeof val !== 'string' || !val.trim()) {
+    throw new Error(`Invalid IPC argument '${name}': expected non-empty string`)
+  }
+  return val
+}
+
+function assertString(val: unknown, name: string): string {
+  if (typeof val !== 'string') {
+    throw new Error(`Invalid IPC argument '${name}': expected string`)
+  }
+  return val
+}
+
+function assertObject<T extends object>(val: unknown, name: string): T {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) {
+    throw new Error(`Invalid IPC argument '${name}': expected object`)
+  }
+  return val as T
+}
+
+function restoreWindowFocus(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  mainWindow.focus()
+  mainWindow.webContents.focus()
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -65,6 +108,10 @@ function createWindow(): void {
     mainWindow?.show()
   })
 
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+
   mainWindow.webContents.setWindowOpenHandler((details) => {
     if (/^https?:\/\//i.test(details.url)) shell.openExternal(details.url)
     return { action: 'deny' }
@@ -72,7 +119,13 @@ function createWindow(): void {
 
   // The app window only ever shows the app itself
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (process.env.ELECTRON_RENDERER_URL && url.startsWith(process.env.ELECTRON_RENDERER_URL)) return
+    if (process.env.ELECTRON_RENDERER_URL) {
+      try {
+        if (new URL(url).origin === new URL(process.env.ELECTRON_RENDERER_URL).origin) return
+      } catch {
+        // invalid URL falls through to preventDefault
+      }
+    }
     event.preventDefault()
   })
 
@@ -85,6 +138,12 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  setAiHttpSecretReader(getSecret)
+  installSimSandboxProtocol()
+  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
+    callback(false)
+  })
+
   createWindow()
 
   app.on('activate', function () {
@@ -93,112 +152,200 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => {
-  projectWatcher.stopWatching()
+  cancelAllAiHttpRequests()
   plcTargetClient.disconnectTelemetry()
+  void projectWatcher.stopWatching()
   if (process.platform !== 'darwin') {
     app.quit()
   }
 })
 
 // IPC Handlers
-ipcMain.handle('dialog:selectProjectDirectory', async () => {
-  if (!mainWindow) return null
-  const result = await dialog.showOpenDialog(mainWindow, {
-    properties: ['openDirectory', 'createDirectory'],
-    title: 'Select S7 Project Directory'
-  })
-  if (result.canceled || result.filePaths.length === 0) return null
-  return result.filePaths[0]
+ipcMain.handle('dialog:getDefaultProjectsRoot', async (event) => {
+  assertSender(event)
+  const root =
+    process.env.NODE_ENV === 'test'
+      ? path.join(app.getPath('userData'), 'projects')
+      : path.join(app.getPath('documents'), 'Rungline')
+  approveCreateParent(root)
+  return root
 })
 
-ipcMain.handle('project:create', async (_, targetDir: string, name: string) => {
-  const fullPath = path.join(targetDir, path.basename(name))
-  registerProjectRoot(fullPath)
-  await FileEngine.ensureProjectDirectories(fullPath)
-  const payload = await FileEngine.loadProject(fullPath)
-  payload.metadata.name = name
-  await FileEngine.saveProject(payload)
-  projectWatcher.startWatching(fullPath, () => mainWindow)
+ipcMain.handle('dialog:selectProjectDirectory', async (event) => {
+  assertSender(event)
+  if (!mainWindow || mainWindow.isDestroyed()) return null
+  try {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      properties: ['openDirectory', 'createDirectory'],
+      title: 'Select S7 Project Directory'
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    const chosen = result.filePaths[0]
+    approveOpenRoot(chosen)
+    return chosen
+  } finally {
+    restoreWindowFocus()
+  }
+})
+
+ipcMain.handle('dialog:selectDirectory', async (event) => {
+  assertSender(event)
+  if (!mainWindow || mainWindow.isDestroyed()) return null
+  try {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      properties: ['openDirectory', 'createDirectory'],
+      title: 'Select Target Directory'
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    const chosen = result.filePaths[0]
+    approveCreateParent(chosen)
+    return chosen
+  } finally {
+    restoreWindowFocus()
+  }
+})
+
+ipcMain.handle('project:create', async (event, rawOptions: CreateProjectRequest) => {
+  assertSender(event)
+  const options = assertObject<CreateProjectRequest>(rawOptions, 'options')
+  const targetPath = assertNonEmptyString(options.targetPath, 'options.targetPath')
+  assertNonEmptyString(options.name, 'options.name')
+  assertApprovedCreateTarget(targetPath)
+
+  const payload = await FileEngine.createProject(options)
+  registerProjectRoot(payload.projectPath)
+  void projectWatcher.startWatching(payload.projectPath, () => mainWindow)
   return payload
 })
 
-ipcMain.handle('project:open', async (_, projectDir: string) => {
-  registerProjectRoot(projectDir)
+ipcMain.handle('project:open', async (event, rawProjectDir: string) => {
+  assertSender(event)
+  const projectDir = assertNonEmptyString(rawProjectDir, 'projectDir')
+  assertApprovedOpenRoot(projectDir)
+
   const payload = await FileEngine.loadProject(projectDir)
-  projectWatcher.startWatching(projectDir, () => mainWindow)
+  registerProjectRoot(projectDir)
+  void projectWatcher.startWatching(projectDir, () => mainWindow)
   return payload
 })
 
-ipcMain.handle('project:save', async (_, payload: ProjectLoadPayload) => {
-  assertProjectRoot(payload.projectPath)
+ipcMain.handle('project:save', async (event, rawPayload: ProjectLoadPayload) => {
+  assertSender(event)
+  const payload = assertObject<ProjectLoadPayload>(rawPayload, 'payload')
+  const projectPath = assertNonEmptyString(payload.projectPath, 'payload.projectPath')
+  assertProjectRoot(projectPath)
   return await FileEngine.saveProject(payload)
 })
 
-ipcMain.handle('project:saveFile', async (_, projectDir: string, relPath: string, content: string) => {
+ipcMain.handle('project:saveFile', async (event, rawProjectDir: string, rawRelPath: string, rawContent: string) => {
+  assertSender(event)
+  const projectDir = assertNonEmptyString(rawProjectDir, 'projectDir')
+  const relPath = assertNonEmptyString(rawRelPath, 'relPath')
+  const content = assertString(rawContent, 'content')
   assertProjectRoot(projectDir)
   return await FileEngine.saveSingleFile(projectDir, relPath, content)
 })
 
-ipcMain.handle('project:trashFile', async (_, projectDir: string, relPath: string) => {
+ipcMain.handle('project:trashFile', async (event, rawProjectDir: string, rawRelPath: string) => {
+  assertSender(event)
+  const projectDir = assertNonEmptyString(rawProjectDir, 'projectDir')
+  const relPath = assertNonEmptyString(rawRelPath, 'relPath')
   assertProjectRoot(projectDir)
   return await FileEngine.moveToTrash(projectDir, relPath)
 })
 
-ipcMain.handle('project:loadDemo', async (_, customDir?: string) => {
-  const targetDir = customDir || path.join(os.tmpdir(), 'Virtual_S7_Plant_Demo')
-  registerProjectRoot(targetDir)
-  await FileEngine.ensureProjectDirectories(targetDir)
-  const payload = await FileEngine.loadProject(targetDir)
-  projectWatcher.startWatching(targetDir, () => mainWindow)
-  return payload
+ipcMain.handle('tia:exportBundle', async (event, rawProjectName: string, rawFiles: BundleFileToWrite[]) => {
+  assertSender(event)
+  if (!mainWindow || mainWindow.isDestroyed()) return null
+  const projectName = assertString(rawProjectName, 'projectName')
+  if (!Array.isArray(rawFiles)) throw new Error("Invalid IPC argument 'files': expected array")
+
+  try {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      properties: ['openDirectory', 'createDirectory'],
+      title: 'Choose where to create the TIA export folder'
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    const root = path.join(result.filePaths[0], bundleFolderName(projectName))
+    await writeBundleFiles(root, rawFiles)
+    return root
+  } finally {
+    restoreWindowFocus()
+  }
 })
 
-ipcMain.handle('tia:exportBundle', async (_, projectName: string, files: BundleFileToWrite[]) => {
-  if (!mainWindow) return null
-  const result = await dialog.showOpenDialog(mainWindow, {
-    properties: ['openDirectory', 'createDirectory'],
-    title: 'Choose where to create the TIA export folder'
-  })
-  if (result.canceled || result.filePaths.length === 0) return null
-  const root = path.join(result.filePaths[0], bundleFolderName(projectName))
-  await writeBundleFiles(root, files)
-  return root
+ipcMain.handle('tia:pickImportFolder', async (event) => {
+  assertSender(event)
+  if (!mainWindow || mainWindow.isDestroyed()) return null
+  try {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      properties: ['openDirectory'],
+      title: 'Choose a TIA export or bridge result folder'
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    return await readImportFolder(result.filePaths[0])
+  } finally {
+    restoreWindowFocus()
+  }
 })
 
-ipcMain.handle('tia:pickImportFolder', async () => {
-  if (!mainWindow) return null
-  const result = await dialog.showOpenDialog(mainWindow, {
-    properties: ['openDirectory'],
-    title: 'Choose a TIA export or bridge result folder'
-  })
-  if (result.canceled || result.filePaths.length === 0) return null
-  return await readImportFolder(result.filePaths[0])
+ipcMain.handle('secrets:status', async (event) => {
+  assertSender(event)
+  return getSecretStatus()
 })
 
-ipcMain.handle('secrets:get', async (_, key: string) => getSecret(key))
-ipcMain.handle('secrets:set', async (_, key: string, value: string) => setSecret(key, value))
+ipcMain.handle('secrets:set', async (event, rawKey: string, rawValue: string) => {
+  assertSender(event)
+  const key = assertNonEmptyString(rawKey, 'key')
+  const value = assertString(rawValue, 'value')
+  return setSecret(key, value)
+})
 
-ipcMain.handle('plcTarget:status', async (_, cfg: TargetConnectionConfig) => {
+ipcMain.handle('plcTarget:status', async (event, rawCfg: TargetConnectionConfig) => {
+  assertSender(event)
+  const cfg = assertObject<TargetConnectionConfig>(rawCfg, 'cfg')
   return plcTargetClient.getStatus(await resolveTargetConfig(cfg))
 })
 
-ipcMain.handle('plcTarget:deploy', async (_, cfg: TargetConnectionConfig, rbcBytes: Uint8Array) => {
+ipcMain.handle('plcTarget:deploy', async (event, rawCfg: TargetConnectionConfig, rbcBytes: Uint8Array) => {
+  assertSender(event)
+  const cfg = assertObject<TargetConnectionConfig>(rawCfg, 'cfg')
   return plcTargetClient.deploy(await resolveTargetConfig(cfg), rbcBytes)
 })
 
-ipcMain.handle('plcTarget:control', async (_, cfg: TargetConnectionConfig, action: TargetControlAction) => {
+ipcMain.handle('plcTarget:control', async (event, rawCfg: TargetConnectionConfig, rawAction: TargetControlAction) => {
+  assertSender(event)
+  const cfg = assertObject<TargetConnectionConfig>(rawCfg, 'cfg')
+  const action = assertNonEmptyString(rawAction, 'action') as TargetControlAction
   return plcTargetClient.control(await resolveTargetConfig(cfg), action)
 })
 
-ipcMain.handle('plcTarget:connectTelemetry', async (_, cfg: TargetConnectionConfig) => {
+ipcMain.handle('plcTarget:connectTelemetry', async (event, rawCfg: TargetConnectionConfig) => {
+  assertSender(event)
+  const cfg = assertObject<TargetConnectionConfig>(rawCfg, 'cfg')
   return plcTargetClient.connectTelemetry(await resolveTargetConfig(cfg), {
     onTelemetry: (snap) => sendToMainWindow('plcTarget:telemetry', snap),
     onState: (ev) => sendToMainWindow('plcTarget:state', ev)
   })
 })
 
-ipcMain.handle('plcTarget:disconnectTelemetry', async () => {
+ipcMain.handle('plcTarget:disconnectTelemetry', async (event) => {
+  assertSender(event)
   plcTargetClient.disconnectTelemetry({
     onState: (ev) => sendToMainWindow('plcTarget:state', ev)
   })
+})
+
+ipcMain.handle('ai:http', async (event, rawRequest: AiHttpRequest) => {
+  assertSender(event)
+  const request = assertObject<AiHttpRequest>(rawRequest, 'request')
+  assertNonEmptyString(request.id, 'request.id')
+  assertNonEmptyString(request.url, 'request.url')
+  return sendAiHttpRequest(request)
+})
+
+ipcMain.handle('ai:httpCancel', async (event, rawId: string) => {
+  assertSender(event)
+  const id = assertNonEmptyString(rawId, 'id')
+  cancelAiHttpRequest(id)
 })

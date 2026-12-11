@@ -2,12 +2,10 @@
 
 export type ContactType = 'NO_CONTACT' | 'NC_CONTACT' | 'P_TRIG' | 'N_TRIG'
 export type CoilType = 'OUTPUT_COIL' | 'NEGATED_COIL' | 'SET_COIL' | 'RESET_COIL'
-export type TimerType = 'TON' | 'TOF' | 'TP'
+export type TimerType = 'TON' | 'TOF' | 'TP' | 'TONR'
 export type CounterType = 'CTU' | 'CTD' | 'CTUD'
 export type ComparatorType = 'CMP_EQ' | 'CMP_NE' | 'CMP_GT' | 'CMP_LT' | 'CMP_GE' | 'CMP_LE'
 export type MathBoxType = 'ADD' | 'SUB' | 'MUL' | 'DIV' | 'MOVE' | 'NORM_X' | 'SCALE_X'
-
-export type LadderElementKind = 'contact' | 'coil' | 'timer' | 'counter' | 'comparator' | 'math' | 'parallel' | 'emptyBox'
 
 export interface LadderContactNode {
   id: string
@@ -36,6 +34,7 @@ export interface LadderTimerNode {
   timerType: TimerType
   instanceDb: string // e.g. "IEC_Timer_0_DB"
   inOperand: string // Enable input
+  rOperand?: string // Reset input (TONR)
   ptOperand: string // Preset time e.g. "T#5s" or "5000"
   qOperand: string // Timer output
   etOperand: string // Elapsed time output
@@ -54,6 +53,7 @@ export interface LadderCounterNode {
   cvOperand: string // Current Value
   cuOperand?: string // Explicit Count Up operand for CTUD
   cdOperand?: string // Explicit Count Down operand for CTUD
+  ldOperand?: string // Explicit Load operand for CTUD
   quOperand?: string // Explicit Count Up done bit for CTUD
   qdOperand?: string // Explicit Count Down done bit for CTUD
   comment?: string
@@ -123,12 +123,6 @@ export interface LadderNetwork {
   mergedOperand?: string
 }
 
-export interface LadderBlockAST {
-  blockType: 'OB' | 'FB' | 'FC'
-  blockNumber: number
-  name: string
-  fileName: string
-  optimizedAccess: boolean
-  schemaVersion: string
-  networks: LadderNetwork[]
+export function createNetworkId(): string {
+  return `net_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
 }

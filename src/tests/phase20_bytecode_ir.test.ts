@@ -146,7 +146,16 @@ ok('CPU_TINKER_SOFTPLC_PROFILE exposes 96/96/256 layout and resolves by id/name'
       tagTables: [],
       udts: [],
       dataBlocks: [],
-      ladBlocks: [makeOb1([])],
+      ladBlocks: [
+        makeOb1([]),
+        {
+          ...makeOb1([]),
+          id: 'ob80',
+          fileName: 'OB80_TimeError.lad.json',
+          blockNumber: 80,
+          name: 'OB80_TimeError'
+        }
+      ],
       sclBlocks: []
     })
     engine.start({ manualScans: true })
